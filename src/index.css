@@ -5788,7 +5788,7 @@ button.home-tone__body:focus-visible::before {
   --tt: color-mix(in srgb, var(--tone) var(--tp, 88%), #2d2a26);
   max-width: 1320px;
   margin: 0 auto;
-  padding: 100px 40px 0;
+  padding: 100px 40px 96px;
 }
 
 .chant-page[data-tone='3'] { --tp: 62%; }
@@ -6155,14 +6155,14 @@ button.home-tone__body:focus-visible::before {
 .chant-viewer__tab:focus-visible { outline: 2px solid var(--deep); outline-offset: -2px; }
 
 @media (max-width: 900px) {
-  .chant-page { padding: 96px 24px 0; }
+  .chant-page { padding: 96px 24px 80px; }
   .chant-page__facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .chant-viewer__tools { grid-template-columns: auto 1fr; padding-left: 8px; }
   .chant-viewer__name { display: none; }
 }
 
 @media (max-width: 560px) {
-  .chant-page { padding: 88px 16px 0; }
+  .chant-page { padding: 88px 16px 64px; }
   .chant-page__titleline { gap: 12px; margin-top: 12px; }
   .chant-page__tone { width: 44px; height: 44px; }
   .chant-page__tone i { width: 36px; height: 36px; }
