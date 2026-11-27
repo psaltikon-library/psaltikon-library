@@ -120,6 +120,16 @@ const ToneCard = ({ name, count, onOpen }: FolderProps) => {
   );
 };
 
+interface Position {
+  book: string | null;
+  path: string[];
+}
+
+const savedPosition = (): Position | undefined => window.history.state?.services;
+
+const savePosition = (position: Position) =>
+  window.history.replaceState({ ...window.history.state, services: position }, '');
+
 const ServicesPage = ({ onViewChant, onNavigate }: ServicesPageProps) => {
   const [chants, setChants] = useState<Chant[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -127,8 +137,9 @@ const ServicesPage = ({ onViewChant, onNavigate }: ServicesPageProps) => {
   const [savedChantIds, setSavedChantIds] = useState<string[]>([]);
 
   // Directory position: the book being browsed and the folders opened inside it.
-  const [book, setBook] = useState<string | null>(null);
-  const [path, setPath] = useState<string[]>([]);
+  // It is kept on this history entry, so coming back from a chant lands here again.
+  const [book, setBook] = useState<string | null>(() => savedPosition()?.book ?? null);
+  const [path, setPath] = useState<string[]>(() => savedPosition()?.path ?? []);
 
   // Long lists (the Psalter) and the narrow breadcrumb.
   const [psalmQuery, setPsalmQuery] = useState('');
@@ -194,6 +205,13 @@ const ServicesPage = ({ onViewChant, onNavigate }: ServicesPageProps) => {
         ? current.filter((id) => id !== chantId)
         : [...current, chantId]
     );
+  };
+
+  useEffect(() => savePosition({ book, path }), [book, path]);
+
+  const openChant = (id: string) => {
+    savePosition({ book, path });
+    onViewChant(id);
   };
 
   // After moving in the directory, start at the top with the new heading focused.
@@ -543,7 +561,7 @@ const ServicesPage = ({ onViewChant, onNavigate }: ServicesPageProps) => {
                 <ChantCard
                   key={chant.id}
                   chant={chant}
-                  onView={onViewChant}
+                  onView={openChant}
                   onEdit={handleEditChant}
                   isSaved={savedChantIds.includes(chant.id)}
                   showSaveButton

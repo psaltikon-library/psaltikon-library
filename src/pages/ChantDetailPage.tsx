@@ -400,6 +400,8 @@ const PdfDocumentRenderer = forwardRef(function PdfDocumentRenderer(
 interface ChantDetailPageProps {
   chantId: string | null;
   onBack: () => void;
+  /** Name of the page onBack returns to. */
+  backLabel?: string;
   onNavigate?: (page: import('../types').Page) => void;
   onViewChant?: (chantId: string) => void;
   bookletChantIds?: string[];
@@ -409,6 +411,7 @@ interface ChantDetailPageProps {
 const ChantDetailPage = ({
   chantId,
   onBack,
+  backLabel = 'Library',
   onNavigate,
   onViewChant,
   bookletChantIds = [],
@@ -811,7 +814,7 @@ const ChantDetailPage = ({
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
           >
-            ← Back to Library
+            ← Back to {backLabel}
           </motion.button>
         </motion.div>
       </div>
@@ -832,7 +835,7 @@ const ChantDetailPage = ({
           style={{ cursor: 'pointer' }}
           whileHover={{ color: 'var(--burgundy)' }}
         >
-          Library
+          {backLabel}
         </motion.a>
         <span>/</span>
         <span>{chant.part}</span>

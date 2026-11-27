@@ -53,6 +53,25 @@ const getRouteState = (): { page: Page; chantId: string | null } => {
   return { page: 'home', chantId: null };
 };
 
+/** Where a chant was opened from, kept on its history entry. */
+interface ChantOrigin {
+  from?: Page;
+  /** How many entries back that page is (related chants add one each). */
+  depth?: number;
+}
+
+const PAGE_LABELS: Partial<Record<Page, string>> = {
+  home: 'Home',
+  library: 'Library',
+  phonetics: 'Phonetics',
+  booklets: 'Booklets',
+  services: 'Services',
+  compositions: 'Services',
+  'saved-items': 'Saved items',
+};
+
+const chantOrigin = (): ChantOrigin => (window.history.state || {}) as ChantOrigin;
+
 // Page transition variants
 const pageVariants = {
   initial: {
@@ -130,7 +149,7 @@ function App() {
   }, []);
 
   const syncRoute = useCallback(
-    (page: Page, chantId: string | null, mode: 'push' | 'replace' = 'push') => {
+    (page: Page, chantId: string | null, mode: 'push' | 'replace' = 'push', origin: ChantOrigin = {}) => {
       const params = new URLSearchParams();
       params.set('page', page);
 
@@ -141,9 +160,10 @@ function App() {
       const nextUrl = `${window.location.pathname}?${params.toString()}`;
 
       if (mode === 'replace') {
-        window.history.replaceState({ page, chantId }, '', nextUrl);
+        // Keep whatever the entry already remembers (chant origin, Services folder).
+        window.history.replaceState({ ...window.history.state, page, chantId }, '', nextUrl);
       } else {
-        window.history.pushState({ page, chantId }, '', nextUrl);
+        window.history.pushState({ ...origin, page, chantId }, '', nextUrl);
       }
 
       localStorage.setItem(STORAGE_PAGE_KEY, page);
@@ -185,13 +205,21 @@ function App() {
   // callback identity, which would re-run child effects that depend on it.
   const navigateToChant = useCallback(
     (chantId: string) => {
+      const { from, depth = 0 } = chantOrigin();
+      const origin: ChantOrigin =
+        currentPage !== 'chant-detail'
+          ? { from: currentPage, depth: 1 }
+          : from
+            ? { from, depth: depth + 1 }
+            : {};
+
       setSelectedChantId(chantId);
       setCurrentPage('chant-detail');
-      syncRoute('chant-detail', chantId);
+      syncRoute('chant-detail', chantId, 'push', origin);
       void recordChantView(chantId);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    [syncRoute]
+    [currentPage, syncRoute]
   );
 
   const navigateTo = useCallback(
@@ -208,6 +236,17 @@ function App() {
     },
     [selectedChantId, syncRoute]
   );
+
+  // Back from a chant returns to the page it was opened from, as it was left.
+  // A chant reached by its link alone has nowhere to go back to but the library.
+  const backFromChant = () => {
+    const { from, depth } = chantOrigin();
+    if (from && depth) {
+      window.history.go(-depth);
+      return;
+    }
+    navigateTo('library');
+  };
 
   const renderPage = () => {
     switch (currentPage) {
@@ -233,7 +272,8 @@ function App() {
         return (
           <ChantDetailPage
             chantId={selectedChantId}
-            onBack={() => navigateTo('library')}
+            onBack={backFromChant}
+            backLabel={PAGE_LABELS[chantOrigin().from ?? 'library'] ?? 'Library'}
             onNavigate={navigateTo}
             onViewChant={navigateToChant}
             bookletChantIds={bookletChantIds}
