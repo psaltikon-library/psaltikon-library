@@ -22,6 +22,22 @@ export const BOOK_DESCRIPTIONS: Record<string, string> = {
   'General Services': 'Offices served throughout the year.',
 };
 
+/**
+ * The cloth colour of each book on the Services shelf. All are chosen to stay
+ * clear of the eight tone colours (utils/tones), which carry their own meaning.
+ * Triodion violet (Lent) and Pentecostarion gold (the Paschal season) follow the
+ * church year.
+ */
+export const BOOK_COLORS: Record<ChurchBook, string> = {
+  Anastasimatarion: '#86305A', // mulberry
+  'Divine Liturgy': '#4E4A1E', // olive
+  Menaion: '#17666A', // teal
+  Triodion: '#62407F', // violet
+  Pentecostarion: '#96700F', // gold
+  Psalter: '#5E4634', // walnut
+  'General Services': '#7C7468', // stone
+};
+
 /** The ecclesiastical year begins in September. */
 export const MENAION_MONTHS = [
   'September',
@@ -151,6 +167,8 @@ export interface BookLevel {
   /** The folder a chant belongs to at this depth. */
   valueOf: (chant: Chant) => string;
   compare?: (a: string, b: string) => number;
+  /** Skipped when no chant at this depth has a value: they are listed directly. */
+  optional?: boolean;
 }
 
 const alphaNumeric = (a: string, b: string) =>
@@ -234,10 +252,12 @@ const hymnLevel: BookLevel = {
   compare: alphaNumeric,
 };
 
-const feastLevel: BookLevel = {
-  label: 'Feast',
-  valueOf: (chant) => text(chant.feast) || UNSORTED,
+/** Under a Menaion day: whose hymn it is. */
+const feastSaintLevel: BookLevel = {
+  label: 'Feast or saint',
+  valueOf: (chant) => text(chant.feast_saint) || UNSORTED,
   compare: alphaNumeric,
+  optional: true,
 };
 
 const weekThemeLevel: BookLevel = {
@@ -306,7 +326,7 @@ const psalmLevel: BookLevel = {
 const BOOK_LEVELS: Record<string, BookLevel[]> = {
   Anastasimatarion: [toneLevel, serviceLevel, hymnLevel],
   'Divine Liturgy': [hymnLevel, toneLevel],
-  Menaion: [menaionMonthLevel, menaionMonthChildLevel, feastLevel],
+  Menaion: [menaionMonthLevel, menaionMonthChildLevel, feastSaintLevel],
   Triodion: [weekThemeLevel, serviceLevel],
   Pentecostarion: [weekThemeLevel, serviceLevel],
   Psalter: [psalmLevel],
@@ -354,6 +374,9 @@ export function foldersAtPath(chants: Chant[], book: string, path: string[]): Di
     const name = level.valueOf(chant);
     counts.set(name, (counts.get(name) || 0) + 1);
   });
+
+  // An optional level with nothing filled in would be a folder for its own sake.
+  if (level.optional && counts.size === 1 && counts.has(UNSORTED)) return [];
 
   const compare = level.compare || alphaNumeric;
   return Array.from(counts.entries())

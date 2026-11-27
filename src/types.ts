@@ -23,6 +23,8 @@ export interface Chant {
   /** Menaion ordering (ecclesiastical calendar). */
   menaion_month?: string | null;
   menaion_day?: number | null;
+  /** The feast or saint a Menaion hymn commemorates. */
+  feast_saint?: string | null;
   /** Triodion / Pentecostarion ordering. */
   week_theme?: string | null;
   /** Optional overrides for the PDF header/footer stamp (utils/pdfStamp). */

@@ -14,6 +14,7 @@ export interface ChantSubmissionInput {
   psalmNumber?: string;
   menaionMonth?: string;
   menaionDay?: string;
+  feastSaint?: string;
   weekTheme?: string;
 }
 
@@ -31,6 +32,8 @@ export interface ChantSubmission {
   psalm_number: number | null;
   menaion_month: string | null;
   menaion_day: number | null;
+  /** Absent until the 20261126 migration has been run. */
+  feast_saint?: string | null;
   week_theme: string | null;
   pdf_paths: string[];
   pdf_labels: string[];
@@ -111,6 +114,9 @@ export async function createChantSubmission(
     menaion_month: input.book === 'Menaion' ? input.menaionMonth || null : null,
     menaion_day:
       input.book === 'Menaion' && input.menaionDay ? Number(input.menaionDay) : null,
+    ...(input.book === 'Menaion' && input.feastSaint?.trim()
+      ? { feast_saint: input.feastSaint.trim() }
+      : {}),
     week_theme:
       input.book === 'Triodion' || input.book === 'Pentecostarion'
         ? input.weekTheme || null
@@ -214,6 +220,7 @@ export async function approveSubmission(submission: ChantSubmission): Promise<Ch
       psalm_number: submission.psalm_number,
       menaion_month: submission.menaion_month,
       menaion_day: submission.menaion_day,
+      ...(submission.feast_saint ? { feast_saint: submission.feast_saint } : {}),
       week_theme: submission.week_theme,
       pdf_path: submission.pdf_paths[0] || null,
       uploaded_by: submission.submitted_by,

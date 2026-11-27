@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import ChantCard from '../components/ChantCard';
 import UploadChantModal from '../components/UploadChantModal';
@@ -9,13 +9,23 @@ import { Chant, Page } from '../types';
 import { resolveChantsWithDevFallback } from '../utils/chantFallback';
 import { getSavedChantIds } from '../utils/savedChants';
 import { excludePrivateChants } from '../utils/chantVisibility';
+import { TONE_COLORS, TONE_NAMES, toneNumber } from '../utils/tones';
+import { neumeForTone } from '../utils/toneNeumes';
 import {
-  CHURCH_BOOKS,
+  BOOK_COLORS,
   BOOK_DESCRIPTIONS,
+  CHURCH_BOOKS,
+  ChurchBook,
+  DirectoryFolder,
+  MENAION_MONTHS,
+  SECTIONS_BY_BOOK,
+  UNKNOWN_COMPOSER,
+  UNSORTED,
   chantsAtPath,
   countByBook,
   foldersAtPath,
   groupByComposer,
+  isGreatFeastName,
   levelsForPath,
 } from '../utils/churchBooks';
 
@@ -25,35 +35,90 @@ interface ServicesPageProps {
 }
 
 const EASE_OUT = [0.16, 1, 0.3, 1] as const;
+const TONE_NUMBERS = [1, 2, 3, 4, 5, 6, 7, 8];
+const PSALM_COUNT = 150;
+const JUMP_STEP = 25;
 
-const iconProps = {
-  viewBox: '0 0 24 24',
-  fill: 'none',
-  stroke: 'currentColor',
-  strokeWidth: 1.6,
-  strokeLinecap: 'round' as const,
-  strokeLinejoin: 'round' as const,
-  'aria-hidden': true,
+const chantCount = (n: number) => `${n} ${n === 1 ? 'chant' : 'chants'}`;
+
+const tonesOf = (list: Chant[]) =>
+  TONE_NUMBERS.filter((n) => list.some((chant) => toneNumber(chant.tone) === n));
+
+const psalmNumber = (name: string) => Number(name.match(/^Psalm (\d+)$/)?.[1] ?? 0);
+
+/** Which of the eight tones are filed in a folder, as eight small squares. */
+const ToneSquares = ({ tones }: { tones: number[] }) => (
+  <>
+    <span className="services-squares" aria-hidden="true">
+      {TONE_NUMBERS.map((n) => (
+        <i
+          key={n}
+          className={tones.includes(n) ? 'is-on' : undefined}
+          data-tone={n}
+          style={{ '--tone': TONE_COLORS[n - 1] } as CSSProperties}
+        />
+      ))}
+    </span>
+    {tones.length > 0 && <span className="services-sr">, tones {tones.join(', ')}</span>}
+  </>
+);
+
+interface FolderProps {
+  name: string;
+  label?: string;
+  count: number;
+  tones?: number[];
+  onOpen: (name: string) => void;
+}
+
+const FolderRow = ({ name, label = name, count, tones, onOpen }: FolderProps) => (
+  <button
+    type="button"
+    className={`services-row${name === UNSORTED ? ' is-unsorted' : ''}`}
+    onClick={() => onOpen(name)}
+    disabled={count === 0}
+  >
+    <span className="services-row__name" title={label}>
+      {label}
+    </span>
+    <span className="services-row__leader" aria-hidden="true" />
+    {tones && <ToneSquares tones={tones} />}
+    <span className="services-row__count">{count > 0 ? chantCount(count) : ''}</span>
+  </button>
+);
+
+/** A tone folder wears the chant card's spine, one level up. */
+const ToneCard = ({ name, count, onOpen }: FolderProps) => {
+  const number = toneNumber(name) as number;
+  const neume = neumeForTone(name);
+  const variant = name.match(/\(([^)]+)\)/)?.[1]?.trim();
+
+  return (
+    <button
+      type="button"
+      className="services-tone"
+      data-tone={number}
+      style={
+        {
+          '--tone': TONE_COLORS[number - 1],
+          '--n': neume ? `url(${neume})` : undefined,
+        } as CSSProperties
+      }
+      onClick={() => onOpen(name)}
+    >
+      <span className="services-tone__spine" aria-hidden="true">
+        {neume && <span className="services-tone__neume" />}
+      </span>
+      <span className="services-tone__main">
+        <em className="services-tone__traditional">{variant || TONE_NAMES[number - 1]}</em>
+        <span className="services-tone__line">
+          <span className="services-tone__name">Tone {number}</span>
+          <small>{chantCount(count)}</small>
+        </span>
+      </span>
+    </button>
+  );
 };
-
-const BookIcon = () => (
-  <svg {...iconProps} width={22} height={22}>
-    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z" />
-  </svg>
-);
-
-const FolderIcon = () => (
-  <svg {...iconProps} width={20} height={20}>
-    <path d="M4 20a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2Z" />
-  </svg>
-);
-
-const ChevronIcon = () => (
-  <svg {...iconProps} width={18} height={18}>
-    <path d="m9 18 6-6-6-6" />
-  </svg>
-);
 
 const ServicesPage = ({ onViewChant, onNavigate }: ServicesPageProps) => {
   const [chants, setChants] = useState<Chant[]>([]);
@@ -64,6 +129,14 @@ const ServicesPage = ({ onViewChant, onNavigate }: ServicesPageProps) => {
   // Directory position: the book being browsed and the folders opened inside it.
   const [book, setBook] = useState<string | null>(null);
   const [path, setPath] = useState<string[]>([]);
+
+  // Long lists (the Psalter) and the narrow breadcrumb.
+  const [psalmQuery, setPsalmQuery] = useState('');
+  const [showAllPsalms, setShowAllPsalms] = useState(false);
+  const [crumbsOpen, setCrumbsOpen] = useState(false);
+  const [reload, setReload] = useState(0);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const moved = useRef(false);
 
   // Editing (admins) and booklet building, mirroring the library page.
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
@@ -95,26 +168,12 @@ const ServicesPage = ({ onViewChant, onNavigate }: ServicesPageProps) => {
     };
 
     void loadChants();
-  }, []);
+  }, [reload]);
 
   useEffect(() => {
     const loadSaved = async () => setSavedChantIds(await getSavedChantIds());
     void loadSaved();
   }, []);
-
-  const bookCounts = useMemo(() => countByBook(chants), [chants]);
-  const levels = book ? levelsForPath(book, path) : [];
-  const atLeaf = book !== null && path.length >= levels.length;
-
-  const folders = useMemo(
-    () => (book && !atLeaf ? foldersAtPath(chants, book, path) : []),
-    [chants, book, path, atLeaf]
-  );
-
-  const composerGroups = useMemo(
-    () => (book && atLeaf ? groupByComposer(chantsAtPath(chants, book, path)) : []),
-    [chants, book, path, atLeaf]
-  );
 
   const handleEditChant = (chantId: string) => {
     setEditingChant(chants.find((chant) => chant.id === chantId) || null);
@@ -137,198 +196,380 @@ const ServicesPage = ({ onViewChant, onNavigate }: ServicesPageProps) => {
     );
   };
 
-  const openBook = (name: string) => {
-    setBook(name);
-    setPath([]);
+  // After moving in the directory, start at the top with the new heading focused.
+  useEffect(() => {
+    if (!moved.current) return;
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    headingRef.current?.focus({ preventScroll: true });
+  }, [book, path]);
+
+  const goTo = (nextBook: string | null, nextPath: string[]) => {
+    moved.current = true;
+    setBook(nextBook);
+    setPath(nextPath);
+    setPsalmQuery('');
+    setShowAllPsalms(false);
+    setCrumbsOpen(false);
   };
 
-  const openFolder = (name: string) => setPath((current) => [...current, name]);
+  const openFolder = (name: string) => goTo(book, [...path, name]);
 
-  const goToRoot = () => {
-    setBook(null);
-    setPath([]);
+  const bookCounts = useMemo(() => countByBook(chants), [chants]);
+  const levels = book ? levelsForPath(book, path) : [];
+  const level = levels[path.length];
+  const folders = useMemo(
+    () => (book ? foldersAtPath(chants, book, path) : []),
+    [chants, book, path]
+  );
+
+  // The chants themselves: past the last level, or at an optional one with no folders.
+  const atLeaf = book !== null && (!level || (!!level.optional && folders.length === 0));
+
+  const chantsHere = useMemo(
+    () => (book ? chantsAtPath(chants, book, path) : []),
+    [chants, book, path]
+  );
+
+  const composerGroups = useMemo(
+    () => (atLeaf ? groupByComposer(chantsHere) : []),
+    [atLeaf, chantsHere]
+  );
+
+  /** Menaion days are stored as bare numbers; name them with their month. */
+  const segmentName = (segment: string, depth: number) =>
+    book === 'Menaion' && depth === 1 && /^\d+$/.test(segment) && path[0] !== UNSORTED
+      ? `${path[0]} ${segment}`
+      : segment;
+
+  const crumbs = book ? ['Services', book, ...path.map(segmentName)] : ['Services'];
+  const goToCrumb = (index: number) =>
+    index === 0 ? goTo(null, []) : goTo(book, path.slice(0, index - 1));
+
+  const isToneLevel = level?.label === 'Tone';
+  const insideTone = path.some((_, depth) => levels[depth]?.label === 'Tone');
+  const showSquares = !isToneLevel && !insideTone;
+
+  const tonesInFolder = (name: string) =>
+    tonesOf(chantsAtPath(chants, book as string, [...path, name]));
+
+  const folderRow = (folder: DirectoryFolder) => (
+    <FolderRow
+      key={folder.name}
+      name={folder.name}
+      label={segmentName(folder.name, path.length)}
+      count={folder.count}
+      tones={showSquares && folder.count > 0 ? tonesInFolder(folder.name) : undefined}
+      onOpen={openFolder}
+    />
+  );
+
+  /** Members of a closed set (tones, months, weeks) with nothing filed yet. */
+  const notFiled = (() => {
+    if (!book || !level || folders.length === 0) return null;
+    const present = new Set(folders.map((folder) => folder.name));
+    if (level.label === 'Tone') {
+      const filed = new Set(folders.map((folder) => toneNumber(folder.name)));
+      return { word: 'tones', names: TONE_NUMBERS.filter((n) => !filed.has(n)).map((n) => `Tone ${n}`) };
+    }
+    if (level.label === 'Month') {
+      return { word: 'months', names: MENAION_MONTHS.filter((month) => !present.has(month)) };
+    }
+    if (level.label === 'Week') {
+      return { word: 'weeks', names: (SECTIONS_BY_BOOK[book] || []).filter((week) => !present.has(week)) };
+    }
+    return null;
+  })();
+
+  const renderPsalter = () => {
+    const filed = new Map(folders.map((folder) => [psalmNumber(folder.name), folder]));
+    const query = psalmQuery.trim();
+    const all: DirectoryFolder[] = showAllPsalms
+      ? [
+          ...Array.from(
+            { length: PSALM_COUNT },
+            (_, i) => filed.get(i + 1) || { name: `Psalm ${i + 1}`, count: 0 }
+          ),
+          ...folders.filter((folder) => {
+            const n = psalmNumber(folder.name);
+            return n < 1 || n > PSALM_COUNT;
+          }),
+        ]
+      : folders;
+    const shown = query
+      ? all.filter((folder) => String(psalmNumber(folder.name)).startsWith(query))
+      : all;
+    const grouped = showAllPsalms && !query;
+    const starts = Array.from({ length: PSALM_COUNT / JUMP_STEP }, (_, i) => i * JUMP_STEP + 1);
+
+    return (
+      <>
+        <div className="services-tools">
+          <label>
+            Go to psalm
+            <input
+              type="search"
+              inputMode="numeric"
+              placeholder="Number"
+              value={psalmQuery}
+              onChange={(event) => setPsalmQuery(event.target.value)}
+            />
+          </label>
+          {grouped && (
+            <span className="services-jump">
+              Jump to
+              {starts.map((start) => (
+                <button
+                  key={start}
+                  type="button"
+                  onClick={() =>
+                    document.getElementById(`psalms-${start}`)?.scrollIntoView({ block: 'start' })
+                  }
+                >
+                  {start}&ndash;{start + JUMP_STEP - 1}
+                </button>
+              ))}
+            </span>
+          )}
+          <button
+            type="button"
+            className="services-toggle"
+            onClick={() => setShowAllPsalms((current) => !current)}
+          >
+            {showAllPsalms ? 'Show only those with chants' : `Show all ${PSALM_COUNT}`}
+          </button>
+        </div>
+
+        {shown.length === 0 ? (
+          <p className="services-note">No psalms match.</p>
+        ) : grouped ? (
+          <>
+            {starts.map((start) => (
+              <section key={start}>
+                <h2 className="services-group" id={`psalms-${start}`}>
+                  Psalms {start}&ndash;{start + JUMP_STEP - 1}
+                </h2>
+                <div className="services-folders">
+                  {all.slice(start - 1, start + JUMP_STEP - 1).map(folderRow)}
+                </div>
+              </section>
+            ))}
+            {all.length > PSALM_COUNT && (
+              <div className="services-folders">{all.slice(PSALM_COUNT).map(folderRow)}</div>
+            )}
+          </>
+        ) : (
+          <div className="services-folders">{shown.map(folderRow)}</div>
+        )}
+      </>
+    );
   };
 
-  const goToDepth = (depth: number) => setPath((current) => current.slice(0, depth));
+  const renderFolders = () => {
+    if (book === 'Psalter' && path.length === 0) return renderPsalter();
 
-  const currentLevelLabel = levels[path.length]?.label ?? '';
+    if (isToneLevel) {
+      const tones = folders.filter((folder) => toneNumber(folder.name));
+      const others = folders.filter((folder) => !toneNumber(folder.name));
+      return (
+        <>
+          <div className="services-tones">
+            {tones.map((folder) => (
+              <ToneCard key={folder.name} name={folder.name} count={folder.count} onOpen={openFolder} />
+            ))}
+          </div>
+          {others.length > 0 && <div className="services-folders">{others.map(folderRow)}</div>}
+        </>
+      );
+    }
+
+    if (level?.label === 'Feast or day') {
+      const groups = [
+        { title: 'Great feasts', list: folders.filter((folder) => isGreatFeastName(folder.name)) },
+        { title: 'Days of the month', list: folders.filter((folder) => !isGreatFeastName(folder.name)) },
+      ];
+      return groups
+        .filter((group) => group.list.length > 0)
+        .map((group) => (
+          <section key={group.title}>
+            <h2 className="services-group">{group.title}</h2>
+            <div className="services-folders">{group.list.map(folderRow)}</div>
+          </section>
+        ));
+    }
+
+    return <div className="services-folders">{folders.map(folderRow)}</div>;
+  };
+
+  const subtitle = () => {
+    if (!book) {
+      const filed = CHURCH_BOOKS.reduce((sum, name) => sum + (bookCounts[name] || 0), 0);
+      return `${chantCount(filed)} in ${CHURCH_BOOKS.length} church books`;
+    }
+    if (atLeaf) {
+      return `${chantCount(chantsHere.length)} by ${composerGroups.length} ${
+        composerGroups.length === 1 ? 'composer' : 'composers'
+      }`;
+    }
+    const summary = `${chantCount(chantsHere.length)} in ${folders.length} ${
+      folders.length === 1 ? 'folder' : 'folders'
+    }`;
+    if (path.length > 0) return summary;
+    return `${summary}. Filed by ${levels.map((item) => item.label.toLowerCase()).join(', then ')}.`;
+  };
+
+  const ready = !isLoading && !loadError;
+  const title = book ? crumbs[crumbs.length - 1] : 'Services';
+  const parentName = crumbs.length > 2 ? crumbs[crumbs.length - 2] : 'all books';
+  const cloth = book ? ({ '--cloth': BOOK_COLORS[book as ChurchBook] } as CSSProperties) : undefined;
+  const collapseCrumbs = crumbs.length >= 4 && !crumbsOpen;
 
   return (
-    <div className="page services-page">
-      <motion.header
-        className="services-header"
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, ease: EASE_OUT }}
-      >
-        <h1 className="services-title">Services</h1>
-        <p className="services-subtitle">
-          Browse the church books by their traditional order, down to the chants themselves.
-        </p>
-      </motion.header>
+    <div className={`services-page${book ? ' is-in-book' : ''}`}>
+      {book && (
+        <div className="services-bookbar" style={cloth}>
+          <div className="services-bookbar__inner">
+            <span className="services-bookbar__name">{book}</span>
+            <button type="button" className="services-back" onClick={() => goToCrumb(crumbs.length - 2)}>
+              Back to {parentName}
+            </button>
+          </div>
+        </div>
+      )}
 
-      {/* Breadcrumb */}
-      <nav className="services-crumbs" aria-label="Directory breadcrumb">
-        <button type="button" className="services-crumb" onClick={goToRoot} disabled={!book}>
-          Services
-        </button>
+      <header className="services-head">
         {book && (
-          <>
-            <span className="services-crumb-sep" aria-hidden="true">
-              /
-            </span>
-            <button
-              type="button"
-              className="services-crumb"
-              onClick={() => setPath([])}
-              disabled={path.length === 0}
-            >
-              {book}
-            </button>
-          </>
+          <nav className={`services-crumbs${collapseCrumbs ? ' is-collapsible' : ''}`} aria-label="Breadcrumb">
+            <ol>
+              {crumbs.map((crumb, index) => {
+                const last = index === crumbs.length - 1;
+                const middle = index >= 1 && index <= crumbs.length - 3;
+                return (
+                  <li key={`${crumb}-${index}`} className={middle ? 'is-middle' : undefined}>
+                    {last ? (
+                      <span aria-current="page">{crumb}</span>
+                    ) : (
+                      <button type="button" onClick={() => goToCrumb(index)}>
+                        {crumb}
+                      </button>
+                    )}
+                    {index === 0 && collapseCrumbs && (
+                      <button
+                        type="button"
+                        className="services-crumbs__more"
+                        aria-label="Show the full path"
+                        onClick={() => setCrumbsOpen(true)}
+                      >
+                        &hellip;
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
         )}
-        {path.map((segment, index) => (
-          <span key={`${segment}-${index}`} className="services-crumb-wrap">
-            <span className="services-crumb-sep" aria-hidden="true">
-              /
-            </span>
-            <button
-              type="button"
-              className="services-crumb"
-              onClick={() => goToDepth(index + 1)}
-              disabled={index === path.length - 1}
-            >
-              {segment}
-            </button>
-          </span>
-        ))}
-      </nav>
+        <h1 className="services-title" ref={headingRef} tabIndex={-1}>
+          {title}
+        </h1>
+        {ready && <p className="services-sub">{subtitle()}</p>}
+      </header>
 
       {isLoading ? (
-        <div className="services-panel">Loading the church books…</div>
+        <>
+          <p className="services-note" role="status">
+            Loading the church books&hellip;
+          </p>
+          <div className="services-shelf" aria-hidden="true">
+            {CHURCH_BOOKS.map((name) => (
+              <div key={name} className="services-vol is-ghost" />
+            ))}
+          </div>
+        </>
       ) : loadError ? (
-        <div className="services-panel">{loadError}</div>
-      ) : (
-        <AnimatePresence mode="wait">
-          {/* Root: the church books */}
-          {!book && (
-            <motion.div
-              key="books"
-              className="services-books"
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.35, ease: EASE_OUT }}
-            >
-              {CHURCH_BOOKS.map((name, index) => (
-                <motion.button
-                  key={name}
-                  type="button"
-                  className="services-book"
-                  onClick={() => openBook(name)}
-                  initial={{ opacity: 0, y: 18 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.4, ease: EASE_OUT, delay: index * 0.06 }}
-                >
-                  <span className="services-book-icon">
-                    <BookIcon />
+        <div className="services-state" role="alert">
+          <h2>The church books could not be loaded</h2>
+          <p>{loadError}</p>
+          <button type="button" className="services-back" onClick={() => setReload((n) => n + 1)}>
+            Try again
+          </button>
+        </div>
+      ) : !book ? (
+        <>
+          <div className="services-shelf">
+            {CHURCH_BOOKS.map((name) => (
+              <button
+                key={name}
+                type="button"
+                className="services-vol"
+                style={{ '--cloth': BOOK_COLORS[name] } as CSSProperties}
+                onClick={() => goTo(name, [])}
+              >
+                <span className="services-vol__edge" aria-hidden="true" />
+                <span className="services-vol__page">
+                  <span className="services-vol__title">{name}</span>
+                  <span className="services-vol__desc">{BOOK_DESCRIPTIONS[name]}</span>
+                  <span className="services-vol__foot">
+                    <span>{chantCount(bookCounts[name] || 0)}</span>
+                    <ToneSquares tones={tonesOf(chantsAtPath(chants, name, []))} />
                   </span>
-                  <span className="services-book-body">
-                    <span className="services-book-name">{name}</span>
-                    <span className="services-book-desc">{BOOK_DESCRIPTIONS[name]}</span>
-                  </span>
-                  <span className="services-book-count">
-                    {bookCounts[name] || 0} {bookCounts[name] === 1 ? 'chant' : 'chants'}
-                  </span>
-                </motion.button>
+                </span>
+              </button>
+            ))}
+          </div>
+          <p className="services-footnote">
+            The squares show which of the eight tones are filed in each book. Triodion violet and
+            Pentecostarion gold follow the church year.
+          </p>
+        </>
+      ) : chantsHere.length === 0 ? (
+        <div className="services-state">
+          <p>
+            Nothing filed here yet. Set a chant&rsquo;s book to {book} in the chant editor and it will
+            appear in this directory.
+          </p>
+        </div>
+      ) : atLeaf ? (
+        composerGroups.map((group) => (
+          <section
+            className={`services-composer${group.composer === UNKNOWN_COMPOSER ? ' is-unknown' : ''}`}
+            key={group.composer}
+          >
+            <header className="services-composer__head">
+              <h2>{group.composer}</h2>
+              <span>{chantCount(group.chants.length)}</span>
+            </header>
+            <div className="chants-grid">
+              {group.chants.map((chant, index) => (
+                <ChantCard
+                  key={chant.id}
+                  chant={chant}
+                  onView={onViewChant}
+                  onEdit={handleEditChant}
+                  isSaved={savedChantIds.includes(chant.id)}
+                  showSaveButton
+                  onToggleBooklet={toggleBookletChant}
+                  isInBooklet={bookletChantIds.includes(chant.id)}
+                  index={index}
+                />
               ))}
-            </motion.div>
+            </div>
+          </section>
+        ))
+      ) : (
+        <>
+          {showSquares && book !== 'Psalter' && (
+            <p className="services-caption">Coloured squares show which tones are filed in each folder</p>
           )}
-
-          {/* Folder level */}
-          {book && !atLeaf && (
-            <motion.div
-              key={`folders-${path.join('/')}`}
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.3, ease: EASE_OUT }}
-            >
-              {currentLevelLabel && <p className="services-level-label">{currentLevelLabel}</p>}
-
-              {folders.length === 0 ? (
-                <div className="services-panel">
-                  Nothing filed here yet. Set a chant's book to <strong>{book}</strong> in the chant
-                  editor and it will appear in this directory.
-                </div>
-              ) : (
-                <div className="services-folders">
-                  {folders.map((folder, index) => (
-                    <motion.button
-                      key={folder.name}
-                      type="button"
-                      className="services-folder"
-                      onClick={() => openFolder(folder.name)}
-                      initial={{ opacity: 0, y: 12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.3, ease: EASE_OUT, delay: index * 0.03 }}
-                    >
-                      <span className="services-folder-icon">
-                        <FolderIcon />
-                      </span>
-                      <span className="services-folder-name">{folder.name}</span>
-                      <span className="services-folder-count">{folder.count}</span>
-                      <span className="services-folder-chevron">
-                        <ChevronIcon />
-                      </span>
-                    </motion.button>
-                  ))}
-                </div>
-              )}
-            </motion.div>
+          {renderFolders()}
+          {notFiled && notFiled.names.length > 0 && (
+            <details className="services-unfiled" key={path.join('/')}>
+              <summary>
+                {notFiled.names.length} {notFiled.word} not yet filed
+              </summary>
+              <p>{notFiled.names.join(', ')}.</p>
+            </details>
           )}
-
-          {/* Leaf: composer sections, then the chants themselves */}
-          {book && atLeaf && (
-            <motion.div
-              key={`leaf-${path.join('/')}`}
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.3, ease: EASE_OUT }}
-            >
-              {composerGroups.length === 0 ? (
-                <div className="services-panel">No chants here yet.</div>
-              ) : (
-                composerGroups.map((group) => (
-                  <section className="services-composer" key={group.composer}>
-                    <header className="services-composer-header">
-                      <h2 className="services-composer-name">{group.composer}</h2>
-                      <span className="services-composer-count">
-                        {group.chants.length} {group.chants.length === 1 ? 'chant' : 'chants'}
-                      </span>
-                    </header>
-                    <div className="chants-grid">
-                      {group.chants.map((chant, index) => (
-                        <ChantCard
-                          key={chant.id}
-                          chant={chant}
-                          onView={onViewChant}
-                          onEdit={handleEditChant}
-                          isSaved={savedChantIds.includes(chant.id)}
-                          showSaveButton
-                          onToggleBooklet={toggleBookletChant}
-                          isInBooklet={bookletChantIds.includes(chant.id)}
-                          index={index}
-                        />
-                      ))}
-                    </div>
-                  </section>
-                ))
-              )}
-            </motion.div>
-          )}
-        </AnimatePresence>
+        </>
       )}
 
       <AnimatePresence>

@@ -7,7 +7,7 @@ import {
   loadFilterValues,
 } from '../utils/filterOptions';
 import { createChantSubmission } from '../utils/chantSubmissions';
-import { loadComposers } from '../utils/composers';
+import { loadComposers, loadFeastSaints } from '../utils/composers';
 import { CHURCH_BOOKS, MENAION_MONTHS, SECTIONS_BY_BOOK } from '../utils/churchBooks';
 
 interface SuggestionModalProps {
@@ -31,6 +31,8 @@ export default function SuggestionModal({ open, onClose, onSubmitted }: Suggesti
   const [psalmNumber, setPsalmNumber] = useState('');
   const [menaionMonth, setMenaionMonth] = useState('');
   const [menaionDay, setMenaionDay] = useState('');
+  const [feastSaint, setFeastSaint] = useState('');
+  const [feastSaints, setFeastSaints] = useState<string[]>([]);
   const [weekTheme, setWeekTheme] = useState('');
   const [pdfFiles, setPdfFiles] = useState<File[]>([]);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -55,6 +57,7 @@ export default function SuggestionModal({ open, onClose, onSubmitted }: Suggesti
     setPsalmNumber('');
     setMenaionMonth('');
     setMenaionDay('');
+    setFeastSaint('');
     setWeekTheme('');
     setPdfFiles([]);
     setIsSubmitting(false);
@@ -118,6 +121,9 @@ export default function SuggestionModal({ open, onClose, onSubmitted }: Suggesti
     void loadComposers().then((list) => {
       if (isActive) setComposers(list);
     });
+    void loadFeastSaints().then((list) => {
+      if (isActive) setFeastSaints(list);
+    });
     return () => {
       isActive = false;
     };
@@ -172,6 +178,7 @@ export default function SuggestionModal({ open, onClose, onSubmitted }: Suggesti
           psalmNumber,
           menaionMonth,
           menaionDay,
+          feastSaint,
           weekTheme,
         },
         pdfFiles
@@ -378,6 +385,23 @@ export default function SuggestionModal({ open, onClose, onSubmitted }: Suggesti
                           value={menaionDay}
                           onChange={(e) => setMenaionDay(e.target.value)}
                         />
+                      </div>
+
+                      <div className="auth-field upload-chant-form__field--full">
+                        <label className="auth-label">Feast / Saint</label>
+                        <input
+                          className="auth-input"
+                          type="text"
+                          list="suggest-feast-saint-options"
+                          placeholder="e.g. Saint John Chrysostom"
+                          value={feastSaint}
+                          onChange={(e) => setFeastSaint(e.target.value)}
+                        />
+                        <datalist id="suggest-feast-saint-options">
+                          {feastSaints.map((name) => (
+                            <option key={name} value={name} />
+                          ))}
+                        </datalist>
                       </div>
                     </>
                   )}

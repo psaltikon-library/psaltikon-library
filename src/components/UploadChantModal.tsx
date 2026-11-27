@@ -15,13 +15,19 @@ import {
   loadChantPdfs,
   updateChantPdfLabels,
 } from "../utils/chantPdfs";
-import { loadComposers } from "../utils/composers";
+import { loadComposers, loadFeastSaints } from "../utils/composers";
 import { headerLine, composerCredit, phoneticsCredit } from "../utils/pdfStamp";
 import { CHURCH_BOOKS, MENAION_MONTHS, SECTIONS_BY_BOOK } from "../utils/churchBooks";
 
 // Ensure a select can still display a stored value that is no longer an option.
 const withCurrent = (values: string[], current: string) =>
   current && !values.includes(current) ? [current, ...values] : values;
+
+// Before the 20261126 migration there is nowhere to store a Feast / Saint.
+const explainSaveError = (message: string) =>
+  message.includes("feast_saint")
+    ? "The Feast / Saint field needs the 20261126 migration to be run in Supabase first."
+    : message;
 
 type UploadChantModalProps = {
   open: boolean;
@@ -47,6 +53,8 @@ export default function UploadChantModal({
   const [psalmNumber, setPsalmNumber] = useState("");
   const [menaionMonth, setMenaionMonth] = useState("");
   const [menaionDay, setMenaionDay] = useState("");
+  const [feastSaint, setFeastSaint] = useState("");
+  const [feastSaints, setFeastSaints] = useState<string[]>([]);
   const [weekTheme, setWeekTheme] = useState("");
   // Optional overrides for the PDF header/footer stamp (utils/pdfStamp).
   const [pdfHeader, setPdfHeader] = useState("");
@@ -86,6 +94,7 @@ export default function UploadChantModal({
     setMenaionMonth(initialChant?.menaion_month || "");
     setMenaionDay(initialChant?.menaion_day != null ? String(initialChant.menaion_day) : "");
     setWeekTheme(initialChant?.week_theme || "");
+    setFeastSaint(initialChant?.feast_saint || "");
     setPdfHeader(initialChant?.pdf_header || "");
     setPdfCredit(initialChant?.pdf_credit || "");
     setPdfPhonetics(initialChant?.pdf_phonetics || "");
@@ -196,6 +205,9 @@ export default function UploadChantModal({
     let isActive = true;
     void loadComposers().then((list) => {
       if (isActive) setComposers(list);
+    });
+    void loadFeastSaints().then((list) => {
+      if (isActive) setFeastSaints(list);
     });
     return () => {
       isActive = false;
@@ -326,6 +338,8 @@ export default function UploadChantModal({
     // clients keep working.
     const primaryPdfPath = keptPdfs[0]?.pdf_path || uploadedPaths[0] || null;
 
+    const commemoration = book === "Menaion" ? feastSaint.trim() : "";
+
     const payload = {
       title: trimmedTitle,
       english_title: initialChant?.english_title || null,
@@ -341,6 +355,11 @@ export default function UploadChantModal({
       menaion_month: book === "Menaion" ? menaionMonth || null : null,
       menaion_day: book === "Menaion" && menaionDay ? Number(menaionDay) : null,
       week_theme: SECTIONS_BY_BOOK[book] ? weekTheme.trim() || null : null,
+      // Sent only when set or being cleared, so saving other chants does not
+      // depend on the 20261126 migration having been run.
+      ...(commemoration || initialChant?.feast_saint
+        ? { feast_saint: commemoration || null }
+        : {}),
       pdf_header: pdfHeader.trim() || null,
       pdf_credit: pdfCredit.trim() || null,
       pdf_phonetics: pdfPhonetics.trim() || null,
@@ -363,7 +382,7 @@ export default function UploadChantModal({
       if (error) {
         await rollbackUploads();
         setIsSubmitting(false);
-        alert(error.message || "Failed to update chant.");
+        alert(explainSaveError(error.message || "Failed to update chant."));
         return;
       }
 
@@ -446,7 +465,7 @@ export default function UploadChantModal({
     if (insertError) {
       await rollbackUploads();
       setIsSubmitting(false);
-      alert(insertError.message || "Failed to save chant data.");
+      alert(explainSaveError(insertError.message || "Failed to save chant data."));
       return;
     }
 
@@ -700,6 +719,23 @@ export default function UploadChantModal({
                           value={menaionDay}
                           onChange={(e) => setMenaionDay(e.target.value)}
                         />
+                      </div>
+
+                      <div className="auth-field upload-chant-form__field--full">
+                        <label className="auth-label">Feast / Saint</label>
+                        <input
+                          className="auth-input"
+                          type="text"
+                          list="feast-saint-options"
+                          placeholder="e.g. Saint John Chrysostom"
+                          value={feastSaint}
+                          onChange={(e) => setFeastSaint(e.target.value)}
+                        />
+                        <datalist id="feast-saint-options">
+                          {feastSaints.map((name) => (
+                            <option key={name} value={name} />
+                          ))}
+                        </datalist>
                       </div>
                     </>
                   )}

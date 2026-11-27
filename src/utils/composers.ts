@@ -6,14 +6,15 @@ import { isChantPublic } from './chantVisibility';
  * already saved on a chant. Typing a new name and saving a chant makes that name
  * available the next time someone uploads.
  */
-export async function loadComposers(): Promise<string[]> {
-  const { data, error } = await supabase.from('chants').select('composer, status');
+async function loadDistinct(column: 'composer' | 'feast_saint'): Promise<string[]> {
+  const { data, error } = await supabase.from('chants').select(`${column}, status`);
   if (error || !data) return [];
 
   const unique = new Set<string>();
-  (data as Array<{ composer: string | null; status: string | null }>).forEach((row) => {
+  (data as unknown as Array<Record<string, string | null>>).forEach((row) => {
     if (!isChantPublic(row)) return;
-    const value = typeof row.composer === 'string' ? row.composer.trim() : '';
+    const raw = row[column];
+    const value = typeof raw === 'string' ? raw.trim() : '';
     if (value) unique.add(value);
   });
 
@@ -21,3 +22,8 @@ export async function loadComposers(): Promise<string[]> {
     a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
   );
 }
+
+export const loadComposers = () => loadDistinct('composer');
+
+/** Feasts and saints already named on Menaion chants, offered the same way. */
+export const loadFeastSaints = () => loadDistinct('feast_saint');
