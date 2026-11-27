@@ -1,5 +1,4 @@
-import { motion } from 'framer-motion';
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { CSSProperties, forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Chant } from '../types';
 import { Document, Page, pdfjs } from 'react-pdf';
 import { supabase } from '../lib/supabase';
@@ -13,6 +12,9 @@ import { relatedChants } from '../utils/relatedChants';
 import { ChantPdfRow, loadChantPdfs } from '../utils/chantPdfs';
 import { stampHeaderFooter } from '../utils/pdfStamp';
 import { downloadBytes } from '../utils/pdfBooklet';
+import { TONE_COLORS, TONE_NAMES, toneNumber } from '../utils/tones';
+import { neumeForTone } from '../utils/toneNeumes';
+import { CHURCH_BOOKS, UNSORTED, levelsForPath } from '../utils/churchBooks';
 
 import 'react-pdf/dist/Page/TextLayer.css';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
@@ -142,86 +144,186 @@ function resolveChantPdfPath(chant: Chant | null): string {
   return typeof candidate === 'string' ? candidate.trim() : '';
 }
 
-function PdfToolbar({
-  page,
-  numPages,
-  canPrev,
-  canNext,
-  scale,
-  minScale,
-  maxScale,
-  downloading,
-  onPrev,
-  onNext,
-  onZoomOut,
-  onZoomIn,
-  onDownload,
-  openUrl,
-  variant,
-}: {
-  page: number;
-  numPages: number;
-  canPrev: boolean;
-  canNext: boolean;
-  scale: number;
-  minScale: number;
-  maxScale: number;
-  downloading: boolean;
-  onPrev: () => void;
-  onNext: () => void;
-  onZoomOut: () => void;
-  onZoomIn: () => void;
-  onDownload: () => void;
-  openUrl?: string;
-  variant?: 'card' | 'header';
-}) {
-  const isHeader = variant === 'header';
-  const stop = (fn: () => void) => (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    fn();
-  };
-  return (
-    <div className={isHeader ? 'pdf-toolbar pdf-toolbar--header' : 'pdf-toolbar'}>
-      <div className="pdf-toolbar-left">
-        <button type="button" onClick={stop(onPrev)} disabled={!canPrev}>
-          Prev
-        </button>
-        <span>
-          Page <b>{page}</b> / <b>{numPages || '—'}</b>
-        </span>
-        <button type="button" onClick={stop(onNext)} disabled={!canNext}>
-          Next
-        </button>
-      </div>
-      <div className="pdf-toolbar-right">
-        <button type="button" onClick={stop(onZoomOut)} disabled={scale <= minScale}>
-          –
-        </button>
-        <span style={{ minWidth: 70, textAlign: 'center' }}>
-          <b>{Math.round(scale * 100)}%</b>
-        </span>
-        <button type="button" onClick={stop(onZoomIn)} disabled={scale >= maxScale}>
-          +
-        </button>
-        <button type="button" className="pdf-toolbar-download" onClick={stop(onDownload)} disabled={downloading}>
-          {downloading ? 'Downloading…' : 'Download'}
-        </button>
-        {openUrl ? (
-          <a href={openUrl} target="_blank" rel="noreferrer">
-            Open
-          </a>
-        ) : null}
-      </div>
-    </div>
-  );
+const MIN_SCALE = 0.5;
+const MAX_SCALE = 2.5;
+
+const icon = (d: string, size = 16, strokeWidth = 1.8) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={strokeWidth}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    dangerouslySetInnerHTML={{ __html: d }}
+  />
+);
+
+const ICONS = {
+  back: '<path d="M19 12H5M11 18l-6-6 6-6"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  star: '<polygon points="12 3 14.9 9 21.5 9.8 16.6 14.3 17.9 21 12 17.7 6.1 21 7.4 14.3 2.5 9.8 9.1 9"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  tick: '<polyline points="4 12 10 18 20 6"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
+  prev: '<path d="m15 18-6-6 6-6"/>',
+  next: '<path d="m9 18 6-6-6-6"/>',
+  minus: '<path d="M5 12h14"/>',
+  fit: '<path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/>',
+  open: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  full: '<path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/>',
+  exitFull: '<path d="M3 8h5V3M21 8h-5V3M3 16h5v5M21 16h-5v5"/>',
+};
+
+/**
+ * Several versions of one chant usually share a title and differ after the
+ * last " - " (the composer, or "Phonetics"). Show only what differs.
+ */
+function versionLabels(labels: string[]): string[] {
+  if (labels.length < 2 || !labels.every((label) => label.includes(' - '))) return labels;
+  const split = labels.map((label) => {
+    const at = label.lastIndexOf(' - ');
+    return [label.slice(0, at), label.slice(at + 3)];
+  });
+  return split.every(([prefix]) => prefix === split[0][0]) ? split.map(([, rest]) => rest) : labels;
 }
 
-function PdfErrorBanner({ error }: { error: string | null }) {
-  if (!error) return null;
+function ViewerTools({
+  fileName,
+  page,
+  numPages,
+  scale,
+  isFullscreen,
+  openUrl,
+  onPage,
+  onScale,
+  onFullscreen,
+}: {
+  fileName: string;
+  page: number;
+  numPages: number;
+  scale: number;
+  isFullscreen: boolean;
+  openUrl?: string;
+  onPage: (page: number) => void;
+  /** Takes an updater, so quick repeated clicks each count. */
+  onScale: (update: (scale: number) => number) => void;
+  onFullscreen: () => void;
+}) {
+  const [draft, setDraft] = useState(String(page));
+  const [editing, setEditing] = useState(false);
+
+  useEffect(() => {
+    if (!editing) setDraft(String(page));
+  }, [page, editing]);
+
+  const commit = () => {
+    setEditing(false);
+    const target = parseInt(draft, 10);
+    if (Number.isFinite(target)) onPage(target);
+    else setDraft(String(page));
+  };
+
+  const zoom = (delta: number) =>
+    onScale((current) => Math.max(MIN_SCALE, Math.min(MAX_SCALE, +(current + delta).toFixed(2))));
+
   return (
-    <div className="pdf-error-banner">
-      <b>PDF Error:</b> {error}
+    <div className="chant-viewer__tools">
+      <span className="chant-viewer__name">{fileName}</span>
+
+      <span className="chant-viewer__group">
+        <button
+          type="button"
+          className="chant-viewer__icon"
+          onClick={() => onPage(page - 1)}
+          disabled={page <= 1}
+          aria-label="Previous page"
+          title="Previous page"
+        >
+          {icon(ICONS.prev, 18)}
+        </button>
+        <input
+          className="chant-viewer__page"
+          inputMode="numeric"
+          aria-label="Page"
+          value={draft}
+          onFocus={() => setEditing(true)}
+          onChange={(event) => setDraft(event.target.value.replace(/\D/g, ''))}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.currentTarget.blur();
+          }}
+        />
+        <span className="chant-viewer__of">of {numPages || '–'}</span>
+        <button
+          type="button"
+          className="chant-viewer__icon"
+          onClick={() => onPage(page + 1)}
+          disabled={!numPages || page >= numPages}
+          aria-label="Next page"
+          title="Next page"
+        >
+          {icon(ICONS.next, 18)}
+        </button>
+      </span>
+
+      <span className="chant-viewer__group chant-viewer__group--end">
+        <button
+          type="button"
+          className="chant-viewer__icon"
+          onClick={() => zoom(-0.1)}
+          disabled={scale <= MIN_SCALE}
+          aria-label="Zoom out"
+          title="Zoom out"
+        >
+          {icon(ICONS.minus)}
+        </button>
+        <span className="chant-viewer__zoom">{Math.round(scale * 100)}%</span>
+        <button
+          type="button"
+          className="chant-viewer__icon"
+          onClick={() => zoom(0.1)}
+          disabled={scale >= MAX_SCALE}
+          aria-label="Zoom in"
+          title="Zoom in"
+        >
+          {icon(ICONS.plus)}
+        </button>
+        <button
+          type="button"
+          className="chant-viewer__icon chant-viewer__wide-only"
+          onClick={() => onScale(() => 1)}
+          aria-label="Fit to width"
+          title="Fit to width"
+        >
+          {icon(ICONS.fit)}
+        </button>
+        <span className="chant-viewer__sep chant-viewer__wide-only" aria-hidden="true" />
+        {openUrl && (
+          <a
+            className="chant-viewer__icon chant-viewer__wide-only"
+            href={openUrl}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Open in a new tab"
+            title="Open in a new tab"
+          >
+            {icon(ICONS.open)}
+          </a>
+        )}
+        <button
+          type="button"
+          className="chant-viewer__icon"
+          onClick={onFullscreen}
+          aria-label={isFullscreen ? 'Leave full screen' : 'Full screen'}
+          title={isFullscreen ? 'Leave full screen' : 'Full screen'}
+        >
+          {icon(isFullscreen ? ICONS.exitFull : ICONS.full)}
+        </button>
+      </span>
     </div>
   );
 }
@@ -257,12 +359,12 @@ const PdfDocumentRenderer = forwardRef(function PdfDocumentRenderer(
   const pageWrapRefs = useRef<Array<HTMLDivElement | null>>([]);
 
   useEffect(() => {
-    if (!wrapRef.current) return;
+    if (!scrollRef.current) return;
 
-    const el = wrapRef.current;
+    const el = scrollRef.current;
 
     const setNow = () => {
-      const w = Math.floor(el.getBoundingClientRect().width);
+      const w = Math.floor(el.clientWidth);
       if (w > 0) setWrapWidth(w);
     };
 
@@ -280,10 +382,11 @@ const PdfDocumentRenderer = forwardRef(function PdfDocumentRenderer(
     };
   }, []);
 
-  // account for the 12px left/right padding in .pdf-doc-page-wrap
-  const availableWidth = Math.max(0, wrapWidth - 24);
-  // Always provide a concrete width so react-pdf updates reliably.
-  const baseWidth = availableWidth > 0 ? availableWidth : 900;
+  // 100% means the page fits the well (less its 24px padding each side), capped so
+  // a wide screen does not blow the page up. Always a concrete width for react-pdf.
+  // The well's padding is 24px a side, 12px on a phone-sized well (see .chant-viewer__sheets).
+  const availableWidth = Math.max(0, wrapWidth - (wrapWidth < 560 ? 24 : 48));
+  const baseWidth = availableWidth > 0 ? Math.min(availableWidth, 900) : 900;
   const pageWidth = Math.floor(baseWidth * scale);
 
   function internalScrollToPage(target: number) {
@@ -298,7 +401,8 @@ const PdfDocumentRenderer = forwardRef(function PdfDocumentRenderer(
       const elRect = el.getBoundingClientRect();
       const top = elRect.top - rootRect.top + root.scrollTop;
 
-      root.scrollTo({ top: Math.max(0, top - 8), behavior: 'smooth' });
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      root.scrollTo({ top: Math.max(0, top - 16), behavior: reduce ? 'auto' : 'smooth' });
       return;
     }
 
@@ -353,7 +457,7 @@ const PdfDocumentRenderer = forwardRef(function PdfDocumentRenderer(
   }, [numPages, onVisiblePageChange]);
 
   return (
-    <div className="pdf-doc" ref={scrollRef}>
+    <div className="chant-viewer__well" ref={scrollRef}>
       <Document
         key={fileKey}
         file={file}
@@ -362,18 +466,17 @@ const PdfDocumentRenderer = forwardRef(function PdfDocumentRenderer(
           onLoaded(loaded);
         }}
         onLoadError={(e) => onError((e as any)?.message ?? 'Failed to load PDF')}
-        loading={<div style={{ padding: 16 }}>Loading PDF…</div>}
-        error={<div style={{ padding: 16 }}>Could not display PDF.</div>}
-        noData={<div style={{ padding: 16 }}>No PDF selected.</div>}
+        loading={<p className="chant-viewer__message">Loading the score&hellip;</p>}
+        error={<p className="chant-viewer__message">The score could not be shown.</p>}
+        noData={<p className="chant-viewer__message">No score selected.</p>}
       >
-        <div className="pdf-doc-page-wrap" ref={wrapRef}>
-          <div className="pdf-doc-scroll">
+        <div className="chant-viewer__sheets" ref={wrapRef}>
             {Array.from({ length: numPages || 0 }, (_, i) => {
               const p = i + 1;
               return (
                 <div
                   key={`${p}-${pageWidth}`}
-                  className="pdf-doc-page"
+                  className="chant-viewer__sheet"
                   data-page-number={p}
                   ref={(el) => {
                     pageWrapRefs.current[i] = el;
@@ -385,12 +488,11 @@ const PdfDocumentRenderer = forwardRef(function PdfDocumentRenderer(
                     width={pageWidth}
                     renderTextLayer={true}
                     renderAnnotationLayer={true}
-                    loading={<div style={{ padding: 16 }}>Rendering page…</div>}
+                    loading={<div className="chant-viewer__sheet-loading" style={{ width: pageWidth }} />}
                   />
                 </div>
               );
             })}
-          </div>
         </div>
       </Document>
     </div>
@@ -715,6 +817,21 @@ const ChantDetailPage = ({
   const [isSaved, setIsSaved] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const viewerRef = useRef<HTMLElement | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    const sync = () => setIsFullscreen(document.fullscreenElement === viewerRef.current);
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void viewerRef.current?.requestFullscreen?.();
+  };
+
   function goToPdfPage(target: number) {
     const t = Math.max(1, Math.min(pdfNumPages || 1, target));
     pdfNavLockRef.current = true;
@@ -727,22 +844,6 @@ const ChantDetailPage = ({
     }, 350);
   }
 
-
-  const pdfCanPrev = pdfPage > 1;
-  const pdfCanNext = pdfNumPages > 0 && pdfPage < pdfNumPages;
-
-  async function handlePdfToolbarDownload() {
-    if (!hasPdf) return;
-    try {
-      setPdfDownloading(true);
-      setPdfError(null);
-      await downloadActivePdf();
-    } catch (e: any) {
-      setPdfError(e?.message ?? 'Failed to download PDF');
-    } finally {
-      setPdfDownloading(false);
-    }
-  }
 
   function handlePdfLoaded(loadedPages: number) {
     setPdfNumPages(loadedPages);
@@ -776,315 +877,249 @@ const ChantDetailPage = ({
     [chant, chantPool]
   );
 
-  if (isLoadingChant) {
+  const backLink = (
+    <button type="button" className="chant-page__back" onClick={onBack}>
+      {icon(ICONS.back)}
+      Back to {backLabel}
+    </button>
+  );
+
+  if (!isLoadingChant && !hasChant) {
     return (
-      <div className="detail-page">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          style={{ textAlign: 'center', padding: '4rem' }}
-        >
-          <div style={{ fontSize: '4rem', marginBottom: '1rem', opacity: 0.3 }}>⏳</div>
-          <h2>Loading chant...</h2>
-          <p style={{ color: 'var(--text-muted)', marginTop: '0.5rem' }}>
-            Pulling chant details from the library database.
+      <div className="chant-page">
+        <div className="chant-page__state">
+          <h1>This chant could not be found</h1>
+          <p>
+            {chantError && chantError !== 'The requested chant could not be found.'
+              ? chantError
+              : 'It may have been removed, or the link is incomplete.'}
           </p>
-        </motion.div>
+          {backLink}
+        </div>
       </div>
     );
   }
 
-  if (!hasChant) {
-    return (
-      <div className="detail-page">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          style={{ textAlign: 'center', padding: '4rem' }}
-        >
-          <div style={{ fontSize: '4rem', marginBottom: '1rem', opacity: 0.3 }}>📜</div>
-          <h2>Chant not found</h2>
-          <p style={{ color: 'var(--text-muted)', marginTop: '0.5rem' }}>
-            {chantError || 'The requested chant could not be found.'}
-          </p>
-          <motion.button
-            className="btn btn-primary"
-            style={{ marginTop: '2rem' }}
-            onClick={onBack}
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
-          >
-            ← Back to {backLabel}
-          </motion.button>
-        </motion.div>
-      </div>
+  const tone = toneNumber(chant?.tone);
+  const neume = neumeForTone(chant?.tone);
+  const toneVariant = chant?.tone?.match(/\(([^)]+)\)/)?.[1]?.trim();
+  const toneStyle = {
+    '--tone': tone ? TONE_COLORS[tone - 1] : '#7E796F',
+    '--n': neume ? `url(${neume})` : undefined,
+  } as CSSProperties;
+
+  // Where the Services directory files this chant, e.g. "Menaion / November / November 15".
+  const filedIn = (() => {
+    const book = chant?.book?.trim() || '';
+    if (!chant || !(CHURCH_BOOKS as readonly string[]).includes(book)) return '';
+    const path: string[] = [];
+    for (;;) {
+      const level = levelsForPath(book, path)[path.length];
+      if (!level) break;
+      const value = level.valueOf(chant);
+      if (value === UNSORTED) break;
+      path.push(value);
+    }
+    const shown = path.map((value, depth) =>
+      book === 'Menaion' && depth === 1 && /^\d+$/.test(value) ? `${path[0]} ${value}` : value
     );
-  }
+    return [book, ...shown].join(' / ');
+  })();
+
+  const facts = chant
+    ? [
+        ['Part', chant.part],
+        ['Service', chant.service],
+        ['Feast', chant.feast && chant.feast !== 'Menaion' ? chant.feast : ''],
+        ['Language', chant.language],
+        ['Composer', chant.composer],
+        ['Filed in Services', filedIn],
+      ].filter(([, value]) => typeof value === 'string' && value.trim())
+    : [];
+
+  const inBooklet = !!chant && bookletChantIds.includes(chant.id);
+  const labels = versionLabels(pdfEntries.map((entry) => entry.label));
 
   return (
-    <div className="detail-page">
-      {/* Breadcrumb */}
-      <motion.div
-        className="detail-breadcrumb"
-        initial={{ opacity: 0, x: -20 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{ duration: 0.4 }}
-      >
-        <motion.a
-          onClick={onBack}
-          style={{ cursor: 'pointer' }}
-          whileHover={{ color: 'var(--burgundy)' }}
-        >
-          {backLabel}
-        </motion.a>
-        <span>/</span>
-        <span>{chant.part}</span>
-        <span>/</span>
-        <span style={{ color: 'var(--text-primary)' }}>{chant.title}</span>
-      </motion.div>
+    <div className="chant-page" style={toneStyle} data-tone={tone ?? 'none'}>
+      <header className="chant-page__head">
+        {backLink}
 
-      {/* Header */}
-      <motion.div
-        className="detail-header"
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, delay: 0.1 }}
-      >
-        <motion.h1
-          className="detail-title"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.2 }}
-        >
-          {chant.title}
-        </motion.h1>
-
-        {chant.titleGreek && (
-          <motion.p
-            style={{
-              fontFamily: 'var(--font-accent)',
-              fontSize: '1.5rem',
-              color: 'var(--text-muted)',
-              fontStyle: 'italic',
-              marginBottom: '1.5rem',
-            }}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.3 }}
-          >
-            {chant.titleGreek}
-          </motion.p>
-        )}
-
-        <motion.div
-          className="detail-meta"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.4 }}
-        >
-          <motion.span
-            className="badge badge-burgundy"
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            transition={{ type: 'spring', delay: 0.5 }}
-          >
-            {chant.tone}
-          </motion.span>
-          <motion.span
-            className="badge badge-gold"
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            transition={{ type: 'spring', delay: 0.55 }}
-          >
-            {chant.service}
-          </motion.span>
-          <motion.span
-            className="badge badge-purple"
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            transition={{ type: 'spring', delay: 0.6 }}
-          >
-            {chant.part}
-          </motion.span>
-          <motion.span
-            className="badge badge-blue"
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            transition={{ type: 'spring', delay: 0.65 }}
-          >
-            {chant.language}
-          </motion.span>
-          <motion.span
-            className="badge badge-outline"
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            transition={{ type: 'spring', delay: 0.7 }}
-          >
-            {chant.feast}
-          </motion.span>
-        </motion.div>
-
-        <motion.div
-          className="detail-actions"
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.6 }}
-        >
-          {/* Download button #1 (header) */}
-          <motion.button
-            className="btn btn-primary"
-            whileHover={{ scale: 1.05, y: -2 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => void handleDownloadPdf()}
-            disabled={!hasPdf}
-          >
-            Download PDF
-          </motion.button>
-
-          <motion.button
-            className="btn btn-secondary"
-            whileHover={{ scale: 1.05, y: -2 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={handleSaveChant}
-            disabled={isSaving}
-          >
-            {isSaving ? 'Saving...' : isSaved ? '★ Saved' : '☆ Save'}
-          </motion.button>
-
-          <motion.button
-            className="btn btn-secondary"
-            whileHover={{ scale: 1.05, y: -2 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => onNavigate?.('booklets')}
-          >
-            + Add to Booklet
-          </motion.button>
-
-          {isAdmin && (
-            <motion.button
-              className="btn btn-secondary"
-              whileHover={{ scale: 1.05, y: -2 }}
-              whileTap={{ scale: 0.98 }}
-              onClick={() => setEditOpen(true)}
-            >
-              ✎ Edit Chant
-            </motion.button>
+        <div className="chant-page__titleline">
+          {isLoadingChant || !chant ? (
+            <>
+              <span className="chant-page__skeleton" style={{ width: 52, height: 52 }} />
+              <span className="chant-page__skeleton" style={{ width: '55%', height: 44 }} />
+            </>
+          ) : (
+            <>
+              <span className="chant-page__tone" aria-hidden="true">
+                {neume && <i />}
+              </span>
+              <div className="chant-page__titletext">
+                {tone ? (
+                  <p className="chant-page__rubric">
+                    <b>Tone {tone}</b>
+                    <em>{toneVariant || TONE_NAMES[tone - 1]}</em>
+                  </p>
+                ) : chant.tone ? (
+                  <p className="chant-page__rubric">
+                    <b>{chant.tone}</b>
+                  </p>
+                ) : null}
+                <h1 className="chant-page__title">{chant.title}</h1>
+              </div>
+            </>
           )}
-
-          <motion.button
-            className="btn btn-ghost"
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={onBack}
-          >
-            ← Back
-          </motion.button>
-        </motion.div>
-      </motion.div>
-
-      {/* PDF Viewer */}
-      <motion.div
-        className="pdf-viewer"
-        initial={{ opacity: 0, y: 30 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6, delay: 0.4 }}
-      >
-        <div className="pdf-viewer-header pdf-viewer-header--with-toolbar">
-          <span className="pdf-viewer-title">
-            📄 {activeEntry?.label || `${chantTitle}.pdf`}
-          </span>
-          {hasPdf ? (
-            <div className="pdf-viewer-header-toolbar-wrap">
-              <PdfToolbar
-                page={pdfPage}
-                numPages={pdfNumPages}
-                canPrev={pdfCanPrev}
-                canNext={pdfCanNext}
-                scale={pdfScale}
-                minScale={0.5}
-                maxScale={2.5}
-                downloading={pdfDownloading}
-                onPrev={() => goToPdfPage(pdfPage - 1)}
-                onNext={() => goToPdfPage(pdfPage + 1)}
-                onZoomOut={() => setPdfScale((s) => Math.max(0.5, +(s - 0.1).toFixed(2)))}
-                onZoomIn={() => setPdfScale((s) => Math.min(2.5, +(s + 0.1).toFixed(2)))}
-                onDownload={handlePdfToolbarDownload}
-                openUrl={pdfOpenUrl || (pdfStampFailed ? pdfSource : undefined)}
-                variant="header"
-              />
-            </div>
-          ) : null}
         </div>
 
+        <div className="chant-page__actions">
+          <button
+            type="button"
+            className="chant-page__download"
+            onClick={() => void handleDownloadPdf()}
+            disabled={!hasPdf || pdfDownloading}
+          >
+            {icon(ICONS.download)}
+            {pdfDownloading ? 'Downloading…' : 'Download PDF'}
+          </button>
+          <button
+            type="button"
+            className="chant-page__act"
+            onClick={handleSaveChant}
+            disabled={isSaving || !chant}
+            aria-pressed={isSaved}
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              fill={isSaved ? 'currentColor' : 'none'}
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinejoin="round"
+              dangerouslySetInnerHTML={{ __html: ICONS.star }}
+            />
+            {isSaved ? 'Saved' : 'Save'}
+          </button>
+          <button
+            type="button"
+            className="chant-page__act"
+            disabled={!chant}
+            aria-pressed={onToggleBookletChant ? inBooklet : undefined}
+            onClick={() => {
+              if (!chant) return;
+              if (onToggleBookletChant) onToggleBookletChant(chant);
+              else onNavigate?.('booklets');
+            }}
+          >
+            {inBooklet ? icon(ICONS.tick, 14, 2.4) : icon(ICONS.plus, 14, 2)}
+            {inBooklet ? 'In booklet' : 'Add to booklet'}
+          </button>
+          {(facts.length > 0 || isAdmin) && (
+            <button
+              type="button"
+              className="chant-page__more"
+              aria-expanded={detailsOpen}
+              aria-controls="chant-details"
+              onClick={() => setDetailsOpen((open) => !open)}
+            >
+              {detailsOpen ? 'Fewer details' : 'More details'}
+              {icon(ICONS.chevron)}
+            </button>
+          )}
+        </div>
+
+        <div
+          className={`chant-page__details${detailsOpen ? ' is-open' : ''}`}
+          id="chant-details"
+          inert={!detailsOpen}
+        >
+          <div>
+            {facts.length > 0 && (
+              <dl className="chant-page__facts">
+                {facts.map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {isAdmin && (
+              <div className="chant-page__admin">
+                Admin
+                <button type="button" onClick={() => setEditOpen(true)}>
+                  Edit chant
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <section className="chant-viewer" ref={viewerRef} aria-label="Score">
         {pdfEntries.length > 1 && (
-          <div className="pdf-file-tabs" role="tablist" aria-label="Chant PDFs">
+          <div className="chant-viewer__tabs" role="tablist" aria-label="Versions">
             {pdfEntries.map((entry, index) => (
               <button
                 key={`${entry.path}-${index}`}
                 type="button"
                 role="tab"
                 aria-selected={index === selectedPdfIndex}
-                className={`pdf-file-tab${index === selectedPdfIndex ? ' is-active' : ''}`}
+                className="chant-viewer__tab"
+                title={entry.label}
                 onClick={() => setSelectedPdfIndex(index)}
               >
-                {entry.label}
+                {labels[index]}
               </button>
             ))}
           </div>
         )}
 
-        {/* Viewer inside pdf-viewer-content */}
-        <div className="pdf-viewer-content pdf-viewer-content--padded">
-          {hasPdf ? (
-            <>
-              <PdfErrorBanner error={pdfError} />
-              {documentFile ? (
-              <PdfDocumentRenderer
-                ref={pdfRendererRef}
-                file={documentFile}
-                fileKey={pdfFileKey}
-                scale={pdfScale}
-                onLoaded={handlePdfLoaded}
-                onError={handlePdfDocError}
-                onVisiblePageChange={(p) => {
-                  if (pdfNavLockRef.current) return;
-                  setPdfPage(p);
-                }}
-              />
-              ) : (
-                <div style={{ padding: 16, color: 'var(--text-muted)' }}>Loading PDF…</div>
-              )}
-            </>
-          ) : (
-            <div
-              style={{
-                padding: '2rem',
-                textAlign: 'center',
-                color: 'var(--text-muted)',
-              }}
-            >
-              No PDF is linked to this chant yet.
-            </div>
-          )}
-        </div>
-      </motion.div>
+        <ViewerTools
+          fileName={activeEntry?.label || (chant ? `${chantTitle}.pdf` : '')}
+          page={pdfPage}
+          numPages={pdfNumPages}
+          scale={pdfScale}
+          isFullscreen={isFullscreen}
+          openUrl={pdfOpenUrl || (pdfStampFailed ? pdfSource : undefined)}
+          onPage={goToPdfPage}
+          onScale={setPdfScale}
+          onFullscreen={toggleFullscreen}
+        />
 
-      {/* Related Chants — similar tags and same-book chants, see utils/relatedChants */}
-      {related.length > 0 && (
-        <motion.div
-          style={{ marginTop: '4rem' }}
-          initial={{ opacity: 0 }}
-          whileInView={{ opacity: 1 }}
-          viewport={{ once: true }}
-        >
-          <h3 style={{ marginBottom: '1.5rem' }}>Related Chants</h3>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
-              gap: '1.5rem',
+        {pdfError && <p className="chant-viewer__error">{pdfError}</p>}
+
+        {hasPdf && documentFile ? (
+          <PdfDocumentRenderer
+            ref={pdfRendererRef}
+            file={documentFile}
+            fileKey={pdfFileKey}
+            scale={pdfScale}
+            onLoaded={handlePdfLoaded}
+            onError={handlePdfDocError}
+            onVisiblePageChange={(p) => {
+              if (pdfNavLockRef.current) return;
+              setPdfPage(p);
             }}
-          >
+          />
+        ) : (
+          <div className="chant-viewer__well">
+            <p className="chant-viewer__message">
+              {isLoadingChant || hasPdf ? 'Loading the score…' : 'No score is linked to this chant yet.'}
+            </p>
+          </div>
+        )}
+      </section>
+
+      {related.length > 0 && (
+        <section className="chant-page__related" aria-labelledby="related-chants">
+          <h2 id="related-chants">
+            Related chants <small>{related.length} {related.length === 1 ? 'chant' : 'chants'}</small>
+          </h2>
+          <div className="chants-grid">
             {related.map((relatedChant, index) => (
               <ChantCard
                 key={relatedChant.id}
@@ -1099,7 +1134,7 @@ const ChantDetailPage = ({
               />
             ))}
           </div>
-        </motion.div>
+        </section>
       )}
 
       <UploadChantModal

@@ -1147,377 +1147,6 @@ a:hover {
   box-shadow: var(--shadow-sm);
 }
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   DETAIL PAGE
-   ═══════════════════════════════════════════════════════════════════════════ */
-
-.detail-page {
-  padding: calc(100px + var(--space-2xl)) var(--space-xl) var(--space-4xl);
-  max-width: 1200px;
-  margin: 0 auto;
-}
-
-.detail-header {
-  margin-bottom: var(--space-2xl);
-}
-
-.detail-breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  font-family: var(--font-ui);
-  font-size: 0.85rem;
-  color: var(--text-muted);
-  margin-bottom: var(--space-lg);
-}
-
-.detail-breadcrumb a {
-  color: var(--text-muted);
-  transition: color 0.3s var(--ease-out);
-}
-
-.detail-breadcrumb a:hover {
-  color: var(--burgundy);
-}
-
-.detail-title {
-  font-size: 2.5rem;
-  margin-bottom: var(--space-md);
-}
-
-.detail-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-  margin-bottom: var(--space-lg);
-}
-
-.detail-actions {
-  display: flex;
-  gap: var(--space-md);
-  flex-wrap: wrap;
-}
-
-.pdf-viewer {
-  background: var(--bg-surface);
-  border-radius: var(--radius-xl);
-  border: 1px solid var(--border-light);
-  overflow: visible;
-  box-shadow: var(--shadow-xl);
-}
-
-.pdf-viewer-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-md) var(--space-xl);
-  background: var(--bg-secondary);
-  border-bottom: 1px solid var(--border-light);
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-}
-
-
-.pdf-viewer-title {
-  font-family: var(--font-ui);
-  font-size: 0.9rem;
-  font-weight: 500;
-  color: var(--text-secondary);
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-}
-
-/* PDF Viewer — toolbar + renderer utility classes (extracted from inline styles) */
-
-/* PDF viewer header: title on left, toolbar pinned right, vertically centered */
-.pdf-viewer-header--with-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-  position: relative;
-  z-index: 10;
-}
-
-/* Ensures toolbar stays to the right */
-.pdf-viewer-header-toolbar-wrap {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-}
-
-/* Viewer content padding used by ChantDetailPage */
-.pdf-viewer-content--padded {
-  padding: 0.75rem;
-}
-
-/* Toolbar “card” container (original PdfToolbar wrapper styling) */
-.pdf-toolbar {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 12px;
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  border-radius: 12px;
-  margin-bottom: 12px;
-  flex-wrap: wrap;
-}
-
-/* When the toolbar is inside the header, remove the “card” look */
-.pdf-toolbar--header {
-  padding: 0;
-  border: none;
-  border-radius: 0;
-  margin-bottom: 0;
-  justify-content: flex-end;
-  flex-wrap: nowrap;
-}
-
-/* Inner toolbar sections */
-.pdf-toolbar-left,
-.pdf-toolbar-right {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-/* PDF toolbar controls — match site button/link styling */
-.pdf-toolbar button,
-.pdf-toolbar a {
-  font-family: var(--font-ui);
-  font-size: 0.85rem;
-  font-weight: 500;
-  line-height: 1;
-  color: var(--text-secondary);
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 10px 14px;
-  cursor: pointer;
-  transition: all 0.3s var(--ease-out);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-xs);
-  user-select: none;
-}
-
-/* PDF toolbar: primary Download button */
-.pdf-toolbar .pdf-toolbar-download {
-  background: linear-gradient(135deg, var(--burgundy), var(--burgundy-dark));
-  color: var(--text-inverse);
-  border-color: transparent;
-  box-shadow: 0 4px 15px rgba(139, 38, 53, 0.25);
-}
-
-.pdf-toolbar .pdf-toolbar-download:hover {
-  color: var(--text-inverse);
-  border-color: transparent;
-  box-shadow: 0 8px 25px rgba(139, 38, 53, 0.35);
-}
-
-.pdf-toolbar .pdf-toolbar-download:focus-visible {
-  box-shadow: 0 0 0 3px rgba(139, 38, 53, 0.18), 0 8px 25px rgba(139, 38, 53, 0.35);
-}
-
-.pdf-toolbar .pdf-toolbar-download:disabled {
-  opacity: 0.7;
-  cursor: not-allowed;
-  box-shadow: none;
-}
-
-.pdf-toolbar a {
-  text-decoration: none;
-}
-
-.pdf-toolbar button:hover,
-.pdf-toolbar a:hover {
-  border-color: var(--burgundy);
-  color: var(--burgundy);
-  box-shadow: var(--shadow-sm);
-  transform: translateY(-1px);
-}
-
-.pdf-toolbar button:active,
-.pdf-toolbar a:active {
-  transform: translateY(0);
-}
-
-.pdf-toolbar button:focus-visible,
-.pdf-toolbar a:focus-visible {
-  outline: none;
-  border-color: var(--burgundy);
-  box-shadow: 0 0 0 3px rgba(139, 38, 53, 0.12);
-}
-
-.pdf-toolbar button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-  transform: none;
-  box-shadow: none;
-}
-
-/* Make +/- buttons feel like compact controls */
-.pdf-toolbar button[aria-label="Zoom out"],
-.pdf-toolbar button[aria-label="Zoom in"] {
-  width: 40px;
-  padding-left: 0;
-  padding-right: 0;
-}
-
-/* If aria-labels are not present, keep first two buttons compact using order in the right group */
-.pdf-toolbar-right button:first-child,
-.pdf-toolbar-right button:nth-child(3) {
-  width: 40px;
-  padding-left: 0;
-  padding-right: 0;
-}
-
-/* Ensure the scale readout looks like text (not a button) */
-.pdf-toolbar-right span {
-  font-family: var(--font-ui);
-  font-size: 0.85rem;
-  color: var(--text-secondary);
-}
-
-/* On very small widths, allow toolbar controls to wrap nicely */
-@media (max-width: 520px) {
-  .pdf-toolbar {
-    gap: 10px;
-  }
-
-  .pdf-toolbar-left,
-  .pdf-toolbar-right {
-    width: 100%;
-    justify-content: space-between;
-  }
-
-  .pdf-toolbar-right {
-    justify-content: flex-end;
-    flex-wrap: wrap;
-  }
-
-  /* On small screens, stack title + toolbar and let controls wrap cleanly */
-  .pdf-viewer-header--with-toolbar {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .pdf-viewer-header-toolbar-wrap {
-    margin-left: 0;
-    width: 100%;
-  }
-
-  /* Header toolbar should wrap like a normal toolbar on mobile */
-  .pdf-toolbar--header {
-    width: 100%;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .pdf-toolbar--header .pdf-toolbar-left,
-  .pdf-toolbar--header .pdf-toolbar-right {
-    width: 100%;
-    justify-content: space-between;
-    flex-wrap: wrap;
-  }
-
-  /* Make buttons slightly more compact on mobile */
-  .pdf-toolbar button,
-  .pdf-toolbar a {
-    padding: 8px 10px;
-    font-size: 0.8rem;
-  }
-
-  /* Keep +/- compact even after padding change */
-  .pdf-toolbar-right button:first-child,
-  .pdf-toolbar-right button:nth-child(3) {
-    width: 38px;
-  }
-}
-
-/* Header toolbar variant should not “lift” on hover */
-.pdf-toolbar--header button:hover,
-.pdf-toolbar--header a:hover {
-  transform: none;
-}
-
-/* Error banner */
-.pdf-error-banner {
-  padding: 12px;
-  border: 1px solid rgba(255, 0, 0, 0.25);
-  border-radius: 12px;
-  margin-bottom: 12px;
-}
-
-/* Document container */
-.pdf-doc {
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  border-radius: 12px;
-  overflow-x: auto;
-  overflow-y: auto;
-  max-height: 75vh;
-  background: gray;
-  width:100%;
-  flex:1 1 auto;
-}
-
-.pdf-doc-scroll {
-  width: max-content;
-  min-width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.pdf-doc-page {
-  width: 100%;
-  display: flex;
-  justify-content: center;
-}
-
-/* Center the page */
-.pdf-doc-page-wrap {
-  width:100%;
-  padding: 12px;
-}
-
-/* Let react-pdf respect the explicit Page width for zooming; keep aspect ratio */
-.pdf-doc .react-pdf__Page__canvas {
-  height: auto !important;
-}
-
-
-.pdf-viewer-content {
-  max-height: 700px;
-  display: flex;
-  flex-direction: column;
-  background: linear-gradient(135deg, var(--bg-secondary), var(--bg-primary));
-  position: relative;
-  z-index: 1;
-}
-
-.pdf-placeholder {
-  text-align: center;
-  padding: var(--space-2xl);
-}
-
-.pdf-placeholder-icon {
-  font-size: 4rem;
-  margin-bottom: var(--space-lg);
-  opacity: 0.3;
-}
-
-.pdf-placeholder-text {
-  font-family: var(--font-accent);
-  font-size: 1.25rem;
-  color: var(--text-muted);
-  font-style: italic;
-}
 
 /* ═══════════════════════════════════════════════════════════════════════════
    PHONETICS SECTION
@@ -1890,27 +1519,7 @@ a:hover {
     grid-template-columns: 1fr;
     gap: var(--space-md);
   }
-  
-  .detail-page {
-    padding: calc(80px + var(--space-lg)) var(--space-md) var(--space-2xl);
-  }
-  
-  .detail-title {
-    font-size: 1.5rem;
-  }
-  
-  .detail-actions {
-    flex-direction: column;
-  }
-  
-  .detail-actions .btn {
-    width: 100%;
-  }
-  
-  .pdf-viewer-content {
-    min-height: 300px;
-    height: 50vh;
-  }
+
   
   .about-hero {
     padding: calc(80px + var(--space-2xl)) var(--space-md) calc(var(--space-2xl) + var(--space-lg));
@@ -1970,17 +1579,6 @@ a:hover {
 .gap-sm { gap: var(--space-sm); }
 .gap-md { gap: var(--space-md); }
 .gap-lg { gap: var(--space-lg); }
-
-
-@media (max-width: 768px) {
-  .pdf-viewer-header--with-toolbar {
-    gap: 0.5rem;
-  }
-
-  .pdf-toolbar--header {
-    flex-wrap: wrap;
-  }
-}
 
 /* =========================================
    AUTH MODAL - FINAL CLEAN VERSION
@@ -2706,45 +2304,6 @@ a:hover {
   }
 }
 
-/* PDF file tabs — shown when a chant has more than one PDF */
-.pdf-file-tabs {
-  display: flex;
-  gap: 6px;
-  padding: 10px var(--space-xl);
-  border-bottom: 1px solid var(--border-light);
-  background: var(--bg-secondary);
-  overflow-x: auto;
-}
-
-.pdf-file-tab {
-  flex: 0 0 auto;
-  padding: 6px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-full);
-  background: var(--bg-surface);
-  color: var(--text-secondary);
-  font-family: var(--font-ui);
-  font-size: 0.82rem;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: all 0.25s var(--ease-out);
-}
-
-.pdf-file-tab:hover {
-  border-color: var(--burgundy);
-  color: var(--burgundy);
-}
-
-.pdf-file-tab.is-active {
-  background: var(--burgundy);
-  border-color: var(--burgundy);
-  color: var(--text-inverse);
-}
-
-.pdf-file-tab:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px rgba(139, 38, 53, 0.18);
-}
 
 /* Attached-PDF list inside the upload form */
 .chant-pdf-list {
@@ -6212,4 +5771,412 @@ button.home-tone__body:focus-visible::before {
 @media (prefers-reduced-motion: reduce) {
   .chant-entry,
   .chant-entry * { transition: none !important; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   CHANT PAGE (ChantDetailPage)
+   Title, actions and a framed viewer. The facts wait behind "More details" so
+   the score is on the first screen. The tone is the page's one colour.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.chant-page {
+  --hair: rgba(45, 42, 38, 0.12);
+  --deep: #221b1a;
+  --ink-2: #5c574f;
+  --muted-ink: #6b655b;
+  --d: color-mix(in srgb, var(--tone) 88%, #2d2a26);
+  --tt: color-mix(in srgb, var(--tone) var(--tp, 88%), #2d2a26);
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 100px 40px 0;
+}
+
+.chant-page[data-tone='3'] { --tp: 62%; }
+.chant-page[data-tone='none'] { --tt: #5c574f; }
+
+.chant-page__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font: 500 0.875rem/1.4 var(--font-ui);
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 4px;
+  transition: text-decoration-color 200ms var(--ease-out);
+}
+
+.chant-page__back:hover { text-decoration-color: currentColor; }
+
+.chant-page__titleline {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  margin-top: 16px;
+}
+
+.chant-page__tone {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 4px;
+  background: var(--d);
+}
+
+.chant-page__tone i {
+  display: block;
+  width: 44px;
+  height: 44px;
+  background: #f8f6f3;
+  -webkit-mask: var(--n) center / contain no-repeat;
+  mask: var(--n) center / contain no-repeat;
+}
+
+.chant-page[data-tone='2'] .chant-page__tone i { width: 34px; height: 34px; }
+
+.chant-page__titletext { min-width: 0; }
+
+.chant-page__rubric {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  color: var(--tt);
+}
+
+.chant-page__rubric b {
+  font: 500 0.75rem/1 'Cinzel', serif;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.chant-page__rubric em { font: italic 400 0.9375rem/1 var(--font-body); }
+
+.chant-page__title {
+  margin: 6px 0 0;
+  font-family: var(--font-accent);
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  font-variant-numeric: lining-nums;
+  text-wrap: balance;
+}
+
+.chant-page__skeleton { display: inline-block; border-radius: 4px; background: #ece8e1; }
+
+/* Actions, with the details toggle at the far end */
+.chant-page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  margin-top: 20px;
+}
+
+.chant-page__download {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 18px;
+  background: var(--text-primary);
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  font: 500 0.875rem/1 var(--font-ui);
+  color: #f8f6f3;
+  transition: background-color 200ms var(--ease-out);
+}
+
+.chant-page__download:hover:not(:disabled) { background: var(--deep); }
+.chant-page__download:disabled { opacity: 0.55; cursor: default; }
+
+.chant-page__act,
+.chant-page__more {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font: 500 0.875rem/1 var(--font-ui);
+  color: var(--text-primary);
+}
+
+.chant-page__act {
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 5px;
+  transition: text-decoration-color 200ms;
+}
+
+.chant-page__act:hover:not(:disabled) { text-decoration-color: currentColor; }
+.chant-page__act:disabled { cursor: default; opacity: 0.6; }
+.chant-page__act svg { color: var(--tt); }
+.chant-page__act[aria-pressed='true'] { color: var(--tt); }
+
+.chant-page__more { margin-left: auto; gap: 6px; color: var(--ink-2); }
+.chant-page__more:hover { color: var(--text-primary); }
+.chant-page__more svg { transition: transform 200ms var(--ease-out); }
+.chant-page__more[aria-expanded='true'] svg { transform: rotate(180deg); }
+
+.chant-page__details {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 240ms var(--ease-out);
+}
+
+.chant-page__details.is-open { grid-template-rows: 1fr; }
+.chant-page__details > div { overflow: hidden; }
+
+.chant-page__facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 32px;
+  margin: 12px 0 0;
+  border-top: 1px solid var(--hair);
+}
+
+.chant-page__facts div { min-width: 0; padding: 10px 0; border-bottom: 1px solid var(--hair); }
+.chant-page__facts dt { font: 400 0.75rem/1.6 var(--font-ui); color: var(--muted-ink); }
+.chant-page__facts dd { margin: 0; font: 400 1.0625rem/1.4 var(--font-body); color: var(--text-primary); }
+
+.chant-page__admin {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--hair);
+  font: 400 0.75rem/1 var(--font-ui);
+  color: var(--muted-ink);
+}
+
+.chant-page__admin button {
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font: 500 0.8125rem/1.6 var(--font-ui);
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* The viewer: a framed reader that fills the screen once scrolled to */
+.chant-viewer {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 96px);
+  height: calc(100dvh - 96px);
+  min-height: 520px;
+  margin-top: 20px;
+  background: #fff;
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.chant-viewer:fullscreen { height: 100vh; min-height: 0; border: 0; border-radius: 0; }
+
+.chant-viewer__tabs {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 0 28px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--hair);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chant-viewer__tab {
+  position: relative;
+  flex: none;
+  height: 44px;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font: 400 1.0625rem/1 var(--font-body);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.chant-viewer__tab:hover,
+.chant-viewer__tab[aria-selected='true'] { color: var(--text-primary); }
+
+.chant-viewer__tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--tt);
+}
+
+.chant-viewer__tools {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  height: 52px;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--hair);
+  font: 400 0.875rem/1 var(--font-ui);
+  color: var(--ink-2);
+}
+
+.chant-viewer__name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.8125rem;
+  color: var(--muted-ink);
+}
+
+.chant-viewer__group { display: flex; align-items: center; gap: 2px; }
+.chant-viewer__group--end { justify-self: end; }
+
+.chant-viewer__icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--text-primary);
+}
+
+.chant-viewer__icon:hover:not(:disabled) { background: var(--bg-primary); }
+.chant-viewer__icon:disabled { color: #b8b2a8; cursor: default; }
+
+.chant-viewer__page {
+  width: 3rem;
+  height: 32px;
+  margin: 0 6px;
+  text-align: center;
+  background: #fff;
+  border: 1px solid rgba(45, 42, 38, 0.22);
+  border-radius: 4px;
+  font: 500 0.875rem/1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.chant-viewer__of { margin-right: 4px; font-variant-numeric: tabular-nums; }
+.chant-viewer__zoom { min-width: 3.25rem; text-align: center; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.chant-viewer__sep { width: 1px; height: 20px; margin: 0 6px; background: var(--hair); }
+
+.chant-viewer__error {
+  margin: 0;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--hair);
+  font: 400 0.875rem/1.5 var(--font-ui);
+  color: #6b1d29;
+}
+
+.chant-viewer__well {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: #e4dfd7;
+}
+
+.chant-viewer__sheets {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  min-width: max-content;
+  padding: 24px;
+}
+
+.chant-viewer__sheet {
+  flex: none;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(45, 42, 38, 0.12), 0 6px 20px -10px rgba(45, 42, 38, 0.3);
+}
+
+.chant-viewer__sheet .react-pdf__Page__canvas { display: block; }
+.chant-viewer__sheet-loading { aspect-ratio: 1 / 1.414; background: #fff; }
+
+.chant-viewer__message {
+  margin: 0;
+  padding: 48px 24px;
+  text-align: center;
+  font: 400 0.875rem/1.5 var(--font-ui);
+  color: var(--muted-ink);
+}
+
+/* Related chants */
+.chant-page__related { margin-top: 72px; }
+
+.chant-page__related h2 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0 0 24px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hair);
+  font: 500 1.75rem/1.15 var(--font-accent);
+  letter-spacing: normal;
+}
+
+.chant-page__related h2 small { font: 400 0.875rem/1 var(--font-ui); color: var(--ink-2); }
+
+/* Not found */
+.chant-page__state { max-width: 56ch; padding-top: 32px; }
+.chant-page__state h1 { margin: 0; font: 500 2.5rem/1.1 var(--font-accent); letter-spacing: normal; }
+.chant-page__state p { margin: 12px 0 20px; font: 400 1.1875rem/1.55 var(--font-body); color: var(--ink-2); }
+
+.chant-page :is(.chant-page__back, .chant-page__download, .chant-page__act, .chant-page__more, .chant-page__admin button):focus-visible,
+.chant-viewer :is(.chant-viewer__icon, .chant-viewer__page):focus-visible {
+  outline: 2px solid var(--deep);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.chant-viewer__tab:focus-visible { outline: 2px solid var(--deep); outline-offset: -2px; }
+
+@media (max-width: 900px) {
+  .chant-page { padding: 96px 24px 0; }
+  .chant-page__facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chant-viewer__tools { grid-template-columns: auto 1fr; padding-left: 8px; }
+  .chant-viewer__name { display: none; }
+}
+
+@media (max-width: 560px) {
+  .chant-page { padding: 88px 16px 0; }
+  .chant-page__titleline { gap: 12px; margin-top: 12px; }
+  .chant-page__tone { width: 44px; height: 44px; }
+  .chant-page__tone i { width: 36px; height: 36px; }
+  .chant-page__actions { gap: 4px 18px; margin-top: 14px; }
+  .chant-page__download { padding: 0 14px; }
+  .chant-page__facts { column-gap: 16px; }
+  .chant-viewer { height: calc(100dvh - 88px); margin-top: 14px; border-radius: 6px; }
+  .chant-viewer__wide-only,
+  .chant-viewer__zoom { display: none; }
+  .chant-viewer__sheets { gap: 12px; padding: 12px; }
+  .chant-page__related h2 { font-size: 1.5rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chant-page *,
+  .chant-viewer * { transition: none !important; }
 }
