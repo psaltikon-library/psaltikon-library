@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { CSSProperties, useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../lib/supabase';
-import { Booklet, Chant } from '../types';
-import BookletCard from '../components/BookletCard';
+import { Booklet, Chant, Page } from '../types';
+import BookletCard, { BookletEdge } from '../components/BookletCard';
 import BookletEditorModal from '../components/BookletEditorModal';
+import AuthModal from '../components/AuthModal';
 import { resolveChantsWithDevFallback } from '../utils/chantFallback';
 import { excludePrivateChants } from '../utils/chantVisibility';
+import { toneColor } from '../utils/tones';
 import {
   deleteBooklet,
   getBookletWithChants,
@@ -16,21 +18,40 @@ import {
 } from '../utils/booklets';
 import { buildBookletPdf, downloadBytes } from '../utils/pdfBooklet';
 
-const EASE_OUT = [0.16, 1, 0.3, 1] as const;
+interface BookletsPageProps {
+  /** Chants gathered with "Add to booklet" while browsing, not yet saved. */
+  gathered?: Chant[];
+  onClearGathered?: () => void;
+  onNavigate?: (page: Page) => void;
+}
 
-const BookletsPage = () => {
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+const PlusIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+);
+
+// An illustration for the empty page: five chants, five tones. Not a real booklet.
+const EXAMPLE_TONES = ['Tone 8', 'Tone 1', 'Tone 5', 'Tone 7', 'Tone 5'];
+
+const BookletsPage = ({ gathered = [], onClearGathered, onNavigate }: BookletsPageProps) => {
   const [isAuthed, setIsAuthed] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
 
   const [myBooklets, setMyBooklets] = useState<Booklet[]>([]);
-  const [popularBooklets, setPopularBooklets] = useState<Booklet[]>([]);
+  const [sharedBooklets, setSharedBooklets] = useState<Booklet[]>([]);
   const [chants, setChants] = useState<Chant[]>([]);
   const [loadingMine, setLoadingMine] = useState(true);
-  const [loadingPopular, setLoadingPopular] = useState(true);
+  const [loadingShared, setLoadingShared] = useState(true);
 
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorMode, setEditorMode] = useState<'create' | 'edit'>('create');
   const [editingBooklet, setEditingBooklet] = useState<Booklet | null>(null);
+  const [startWith, setStartWith] = useState<string[]>([]);
 
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
@@ -55,29 +76,31 @@ const BookletsPage = () => {
     } = await supabase.auth.getUser();
     setIsAuthed(Boolean(user));
     setAuthChecked(true);
-    if (user) {
-      setMyBooklets(await listMyBooklets());
-    } else {
-      setMyBooklets([]);
-    }
+    setMyBooklets(user ? await listMyBooklets() : []);
     setLoadingMine(false);
   };
 
-  const loadPopular = async () => {
-    setLoadingPopular(true);
-    setPopularBooklets(await listPopularBooklets(8));
-    setLoadingPopular(false);
+  const loadShared = async () => {
+    setLoadingShared(true);
+    setSharedBooklets(await listPopularBooklets(8));
+    setLoadingShared(false);
   };
 
   useEffect(() => {
     void loadChants();
     void loadMine();
-    void loadPopular();
+    void loadShared();
   }, []);
 
-  const openCreate = () => {
+  const openLogin = () => {
+    setAuthMode('login');
+    setAuthOpen(true);
+  };
+
+  const openCreate = (chantIds: string[] = []) => {
     setEditorMode('create');
     setEditingBooklet(null);
+    setStartWith(chantIds);
     setEditorOpen(true);
   };
 
@@ -85,41 +108,44 @@ const BookletsPage = () => {
     const full = await getBookletWithChants(booklet.id);
     setEditorMode('edit');
     setEditingBooklet(full ?? booklet);
+    setStartWith([]);
     setEditorOpen(true);
   };
 
   const handleSaved = async () => {
+    const fromGathered = editorMode === 'create' && startWith.length > 0;
     setEditorOpen(false);
+    if (fromGathered) onClearGathered?.();
     await loadMine();
-    await loadPopular();
-    showToast('success', 'Booklet saved.');
+    await loadShared();
+    showToast('success', editorMode === 'create' ? 'Booklet created.' : 'Booklet saved.');
   };
 
   const handleDelete = async (booklet: Booklet) => {
     if (!window.confirm(`Delete “${booklet.title}”? This cannot be undone.`)) return;
     try {
       await deleteBooklet(booklet.id);
+      setEditorOpen(false);
       setMyBooklets((list) => list.filter((b) => b.id !== booklet.id));
       showToast('success', 'Booklet deleted.');
+      await loadShared();
     } catch (err) {
-      showToast('error', err instanceof Error ? err.message : 'Failed to delete booklet.');
+      showToast('error', err instanceof Error ? err.message : 'The booklet could not be deleted.');
     }
   };
 
   const handleToggleVisibility = async (booklet: Booklet) => {
     const next = !booklet.is_public;
-    setMyBooklets((list) =>
-      list.map((b) => (b.id === booklet.id ? { ...b, is_public: next } : b))
-    );
+    setMyBooklets((list) => list.map((b) => (b.id === booklet.id ? { ...b, is_public: next } : b)));
     try {
       await setBookletVisibility(booklet.id, next);
-      showToast('success', next ? 'Booklet is now public.' : 'Booklet is now private.');
-      await loadPopular();
+      showToast('success', next ? 'Booklet shared.' : 'Booklet is private again.');
+      await loadShared();
     } catch (err) {
       setMyBooklets((list) =>
         list.map((b) => (b.id === booklet.id ? { ...b, is_public: booklet.is_public } : b))
       );
-      showToast('error', err instanceof Error ? err.message : 'Failed to update visibility.');
+      showToast('error', err instanceof Error ? err.message : 'Who can see it could not be changed.');
     }
   };
 
@@ -129,7 +155,7 @@ const BookletsPage = () => {
       const full = booklet.chants ? booklet : await getBookletWithChants(booklet.id);
       const bookletChants = full?.chants ?? [];
       if (bookletChants.length === 0) {
-        showToast('error', 'This booklet has no chants to compile.');
+        showToast('error', 'This booklet has no chants to put in the PDF.');
         return;
       }
       const { bytes, included, skipped } = await buildBookletPdf(
@@ -146,25 +172,77 @@ const BookletsPage = () => {
       showToast(
         'success',
         skipped.length > 0
-          ? `Downloaded ${included} chant${included === 1 ? '' : 's'}. Skipped ${skipped.length} with no PDF.`
-          : `Downloaded booklet (${included} chant${included === 1 ? '' : 's'}).`
+          ? `Downloaded ${count(included, 'chant', 'chants')}. Left out ${skipped.length} with no PDF.`
+          : `Downloaded the booklet (${count(included, 'chant', 'chants')}).`
       );
     } catch (err) {
-      showToast('error', err instanceof Error ? err.message : 'Failed to build the booklet PDF.');
+      showToast('error', err instanceof Error ? err.message : 'The booklet PDF could not be built.');
     } finally {
       setDownloadingId(null);
     }
   };
+
+  // Everything gathered must be offered to the editor, including chants only an
+  // admin can see (they are listed in the Library for admins but not loaded here).
+  const editorChants = [...chants, ...gathered.filter((g) => !chants.some((c) => c.id === g.id))];
+
+  const steps = (
+    <ol className="booklets-how">
+      <li>
+        <b>1</b>
+        <h3>Gather chants</h3>
+        <p>Press &ldquo;Add to booklet&rdquo; on any chant, from the Library, Services or a chant page.</p>
+      </li>
+      <li>
+        <b>2</b>
+        <h3>Put them in order</h3>
+        <p>Name the booklet and arrange the chants as the service runs.</p>
+      </li>
+      <li>
+        <b>3</b>
+        <h3>Download one PDF</h3>
+        <p>A cover page, then every chant. Keep it private or share it with other chanters.</p>
+      </li>
+    </ol>
+  );
+
+  const example = (
+    <figure className="booklets-example" aria-hidden="true">
+      <div className="booklet-entry">
+        <BookletEdge tones={EXAMPLE_TONES} />
+        <div className="booklet-entry__page">
+          <h3 className="booklet-entry__title">
+            <span>Dormition Fast: Paraklesis</span>
+          </h3>
+          <p className="booklet-entry__desc">The Small Paraklesis with the Dormition apolytikion.</p>
+          <p className="booklet-entry__meta">5 chants</p>
+          <div className="booklet-entry__actions" />
+        </div>
+      </div>
+      <figcaption>For example. The edge shows each chant&rsquo;s tone, in order.</figcaption>
+    </figure>
+  );
+
+  const intro = (cta: React.ReactNode) => (
+    <div className="booklets-intro">
+      <div>
+        {steps}
+        <div className="booklets-cta">{cta}</div>
+      </div>
+      {example}
+    </div>
+  );
 
   return (
     <>
       <AnimatePresence>
         {toast && (
           <motion.div
-            className={`booklet-toast booklet-toast--${toast.kind}`}
-            initial={{ opacity: 0, y: -12 }}
+            className={`booklets-toast booklets-toast--${toast.kind}`}
+            role={toast.kind === 'error' ? 'alert' : 'status'}
+            initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
+            exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2 }}
           >
             {toast.message}
@@ -172,66 +250,106 @@ const BookletsPage = () => {
         )}
       </AnimatePresence>
 
-      <div className="page">
-        <motion.header
-          className="booklets-hero"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, ease: EASE_OUT }}
-        >
+      <div className="booklets-page">
+        <header className="booklets-head">
           <div>
-            <h1 className="booklets-hero-title">Booklets</h1>
-            <p className="booklets-hero-subtitle">
-              Compile chants into a single PDF for services — keep them private or share them with the faithful.
+            <h1 className="booklets-title">Booklets</h1>
+            <p className="booklets-lede">
+              Gather chants for a service and download them as one PDF, with a cover page.
             </p>
           </div>
           {isAuthed && (
-            <button className="btn btn-primary btn-lg btn-nested" onClick={openCreate}>
-              New Booklet
-              <span className="btn-nested-icon" aria-hidden="true">
-                <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 5v14M5 12h14" />
-                </svg>
-              </span>
+            <button type="button" className="booklets-button" onClick={() => openCreate()}>
+              <PlusIcon />
+              New booklet
             </button>
           )}
-        </motion.header>
+        </header>
 
-        {/* ── My Booklets ── */}
-        <section className="booklets-section">
-          <div className="section-lead booklets-section-lead">
-            <h2>My Booklets</h2>
+        {gathered.length > 0 && (
+          <section className="booklets-section" aria-labelledby="booklets-gathered">
+            <div className="booklets-gathered">
+              <BookletEdge tones={gathered.map((chant) => chant.tone)} />
+              <div className="booklets-gathered__body">
+                <h2 id="booklets-gathered">Chants you are gathering</h2>
+                <p>
+                  {count(gathered.length, 'chant', 'chants')}, not saved yet.{' '}
+                  {isAuthed
+                    ? 'Put them in order and give the booklet a name.'
+                    : 'Log in to keep them as a booklet.'}
+                </p>
+                <ol>
+                  {gathered.map((chant) => (
+                    <li key={chant.id} style={{ '--t': toneColor(chant.tone) || '#C9C3B8' } as CSSProperties}>
+                      <i aria-hidden="true" />
+                      <span>{chant.title}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+              <div className="booklets-gathered__side">
+                {isAuthed ? (
+                  <button
+                    type="button"
+                    className="booklets-button"
+                    onClick={() => openCreate(gathered.map((chant) => chant.id))}
+                  >
+                    Make a booklet
+                  </button>
+                ) : (
+                  <button type="button" className="booklets-button" onClick={openLogin}>
+                    Log in
+                  </button>
+                )}
+                <button type="button" className="booklets-link" onClick={onClearGathered}>
+                  Clear
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
+
+        <section className="booklets-section" aria-labelledby="booklets-mine">
+          <div className="booklets-sechead">
+            <h2 id="booklets-mine">{isAuthed ? 'Your booklets' : 'How a booklet comes together'}</h2>
+            {isAuthed && myBooklets.length > 0 && <small>{count(myBooklets.length, 'booklet', 'booklets')}</small>}
           </div>
 
           {!authChecked || loadingMine ? (
-            <div className="booklet-panel-note">Loading your booklets…</div>
+            <p className="booklets-note" role="status">
+              Loading your booklets&hellip;
+            </p>
           ) : !isAuthed ? (
-            <div className="booklet-panel-note booklet-panel-cta">
-              <span className="booklet-panel-icon" aria-hidden="true">☩</span>
-              <h3>Log in to build booklets</h3>
-              <p>Sign in to create your own booklets and keep them private or public.</p>
-            </div>
+            intro(
+              <>
+                <button type="button" className="booklets-button" onClick={openLogin}>
+                  Log in to start
+                </button>
+                <span>Free. An account keeps your booklets, so you can come back to them.</span>
+              </>
+            )
           ) : myBooklets.length === 0 ? (
-            <div className="booklet-panel-note booklet-panel-cta">
-              <span className="booklet-panel-icon" aria-hidden="true">☩</span>
-              <h3>No booklets yet</h3>
-              <p>Create your first booklet and add chants for an upcoming service.</p>
-              <button className="btn btn-primary" onClick={openCreate}>
-                Create a booklet
-              </button>
-            </div>
+            intro(
+              <>
+                <button type="button" className="booklets-button" onClick={() => openCreate()}>
+                  <PlusIcon />
+                  Start a booklet
+                </button>
+                <button type="button" className="booklets-link" onClick={() => onNavigate?.('library')}>
+                  Browse the library
+                </button>
+              </>
+            )
           ) : (
             <div className="booklets-grid">
-              {myBooklets.map((booklet, index) => (
+              {myBooklets.map((booklet) => (
                 <BookletCard
                   key={booklet.id}
                   booklet={booklet}
                   variant="mine"
-                  index={index}
                   downloading={downloadingId === booklet.id}
                   onDownload={handleDownload}
                   onEdit={openEdit}
-                  onDelete={handleDelete}
                   onToggleVisibility={handleToggleVisibility}
                 />
               ))}
@@ -239,25 +357,27 @@ const BookletsPage = () => {
           )}
         </section>
 
-        {/* ── Popular Booklets ── */}
-        <section className="booklets-section">
-          <div className="section-lead booklets-section-lead">
-            <h2>Popular Booklets</h2>
-            <p>Collections shared by others in the community.</p>
+        <section className="booklets-section" aria-labelledby="booklets-shared">
+          <div className="booklets-sechead">
+            <h2 id="booklets-shared">Shared by other chanters</h2>
+            {sharedBooklets.length > 1 && <small>Most downloaded first</small>}
           </div>
 
-          {loadingPopular ? (
-            <div className="booklet-panel-note">Loading popular booklets…</div>
-          ) : popularBooklets.length === 0 ? (
-            <div className="booklet-panel-note">No public booklets yet. Be the first to share one.</div>
+          {loadingShared ? (
+            <p className="booklets-note" role="status">
+              Loading shared booklets&hellip;
+            </p>
+          ) : sharedBooklets.length === 0 ? (
+            <p className="booklets-note">
+              No one has shared a booklet yet. When you share one, it appears here for other chanters to download.
+            </p>
           ) : (
             <div className="booklets-grid">
-              {popularBooklets.map((booklet, index) => (
+              {sharedBooklets.map((booklet) => (
                 <BookletCard
                   key={booklet.id}
                   booklet={booklet}
-                  variant="popular"
-                  index={index}
+                  variant="shared"
                   downloading={downloadingId === booklet.id}
                   onDownload={handleDownload}
                 />
@@ -271,10 +391,14 @@ const BookletsPage = () => {
         open={editorOpen}
         mode={editorMode}
         booklet={editingBooklet}
-        chants={chants}
+        chants={editorChants}
+        initialChantIds={startWith}
         onClose={() => setEditorOpen(false)}
         onSaved={handleSaved}
+        onDelete={handleDelete}
       />
+
+      <AuthModal open={authOpen} mode={authMode} onClose={() => setAuthOpen(false)} onSwitchMode={setAuthMode} />
     </>
   );
 };

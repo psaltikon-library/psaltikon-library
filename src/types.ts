@@ -45,6 +45,8 @@ export interface Booklet {
   updated_at: string;
   /** Derived: number of chants in the booklet (from a count join). */
   chantCount?: number;
+  /** Derived: each chant's tone, in booklet order (null when unknown). */
+  tones?: Array<string | null>;
   /** Populated when a booklet is loaded together with its chants. */
   chants?: Chant[];
 }

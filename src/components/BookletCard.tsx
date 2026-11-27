@@ -1,68 +1,50 @@
-import { motion } from 'framer-motion';
+import { CSSProperties } from 'react';
 import { Booklet } from '../types';
+import { toneColor } from '../utils/tones';
 
-const iconProps = {
-  width: 18,
-  height: 18,
-  viewBox: '0 0 24 24',
-  fill: 'none',
-  stroke: 'currentColor',
-  strokeWidth: 1.75,
-  strokeLinecap: 'round' as const,
-  strokeLinejoin: 'round' as const,
-  'aria-hidden': true,
-};
+const UNKNOWN_TONE = '#C9C3B8';
 
-const icons = {
-  download: (
-    <svg {...iconProps}>
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-      <path d="M7 10l5 5 5-5" />
-      <path d="M12 15V3" />
-    </svg>
-  ),
-  edit: (
-    <svg {...iconProps}>
-      <path d="M12 20h9" />
-      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-    </svg>
-  ),
-  trash: (
-    <svg {...iconProps}>
-      <path d="M3 6h18" />
-      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-    </svg>
-  ),
-  lock: (
-    <svg {...iconProps} width={13} height={13}>
-      <rect x="3" y="11" width="18" height="11" rx="2" />
-      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-    </svg>
-  ),
-  globe: (
-    <svg {...iconProps} width={13} height={13}>
-      <circle cx="12" cy="12" r="10" />
-      <path d="M2 12h20" />
-      <path d="M12 2a15.3 15.3 0 0 1 0 20 15.3 15.3 0 0 1 0-20" />
-    </svg>
-  ),
-  pages: (
-    <svg {...iconProps} width={14} height={14}>
-      <path d="M4 4h9l5 5v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z" />
-      <path d="M13 4v5h5" />
-    </svg>
-  ),
-};
+/**
+ * A booklet's binding edge: one band per chant, in order, in that chant's tone
+ * colour. It shows at a glance what the booklet holds.
+ */
+export function BookletEdge({ tones }: { tones: Array<string | null> }) {
+  if (tones.length === 0) return <span className="booklet-entry__edge is-empty" aria-hidden="true" />;
+  return (
+    <span className="booklet-entry__edge" aria-hidden="true">
+      {tones.map((tone, index) => (
+        <i key={index} style={{ '--t': toneColor(tone) || UNKNOWN_TONE } as CSSProperties} />
+      ))}
+    </span>
+  );
+}
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+function updatedOn(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  return date.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  });
+}
+
+const DownloadIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
+  </svg>
+);
 
 interface BookletCardProps {
   booklet: Booklet;
-  variant: 'mine' | 'popular';
+  variant: 'mine' | 'shared';
   downloading?: boolean;
   onDownload: (booklet: Booklet) => void;
   onEdit?: (booklet: Booklet) => void;
-  onDelete?: (booklet: Booklet) => void;
   onToggleVisibility?: (booklet: Booklet) => void;
-  index?: number;
 }
 
 export default function BookletCard({
@@ -71,87 +53,63 @@ export default function BookletCard({
   downloading,
   onDownload,
   onEdit,
-  onDelete,
   onToggleVisibility,
-  index = 0,
 }: BookletCardProps) {
-  const count = booklet.chantCount ?? booklet.chants?.length ?? 0;
+  const tones = booklet.tones ?? [];
+  const total = booklet.chantCount ?? tones.length;
+  const mine = variant === 'mine';
+  const updated = updatedOn(booklet.updated_at);
 
   return (
-    <motion.article
-      className="booklet-card"
-      initial={{ opacity: 0, y: 24 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.2 }}
-      transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1], delay: index * 0.06 }}
-    >
-      <div className="booklet-card-top">
-        <span className="booklet-card-spine" aria-hidden="true">
-          {icons.pages}
-        </span>
-        {variant === 'mine' ? (
+    <article className="booklet-entry">
+      <BookletEdge tones={tones} />
+      <div className="booklet-entry__page">
+        <h3 className="booklet-entry__title">
+          {mine && onEdit ? (
+            <button type="button" className="booklet-entry__open" title={booklet.title} onClick={() => onEdit(booklet)}>
+              {booklet.title}
+            </button>
+          ) : (
+            <span title={booklet.title}>{booklet.title}</span>
+          )}
+        </h3>
+        <p className="booklet-entry__desc">{booklet.description}</p>
+        <p className="booklet-entry__meta">
+          {mine ? (
+            <>
+              {count(total, 'chant', 'chants')} &middot;{' '}
+              <span className="booklet-entry__vis">
+                {booklet.is_public ? 'Shared' : 'Private'} &middot;{' '}
+                <button type="button" onClick={() => onToggleVisibility?.(booklet)}>
+                  {booklet.is_public ? 'Make private' : 'Share'}
+                </button>
+              </span>
+              {updated && <> &middot; Updated {updated}</>}
+            </>
+          ) : (
+            <>
+              By {booklet.author_name || 'a chanter'} &middot; {count(total, 'chant', 'chants')} &middot;{' '}
+              {count(booklet.download_count, 'download', 'downloads')}
+            </>
+          )}
+        </p>
+        <footer className="booklet-entry__actions">
           <button
             type="button"
-            className={`booklet-visibility-badge ${booklet.is_public ? 'is-public' : 'is-private'}`}
-            onClick={() => onToggleVisibility?.(booklet)}
-            title="Toggle public / private"
+            className="booklet-entry__act"
+            onClick={() => onDownload(booklet)}
+            disabled={downloading || total === 0}
           >
-            {booklet.is_public ? icons.globe : icons.lock}
-            {booklet.is_public ? 'Public' : 'Private'}
+            <DownloadIcon />
+            {downloading ? 'Building the PDF…' : 'Download PDF'}
           </button>
-        ) : (
-          <span className="booklet-card-author">by {booklet.author_name || 'Anonymous'}</span>
-        )}
-      </div>
-
-      <h3 className="booklet-card-title">{booklet.title}</h3>
-      {booklet.description && <p className="booklet-card-description">{booklet.description}</p>}
-
-      <div className="booklet-card-meta">
-        <span>
-          {count} {count === 1 ? 'chant' : 'chants'}
-        </span>
-        {variant === 'popular' && (
-          <span>
-            {booklet.download_count} {booklet.download_count === 1 ? 'download' : 'downloads'}
-          </span>
-        )}
-      </div>
-
-      <div className="booklet-card-actions">
-        <button
-          type="button"
-          className="btn btn-primary btn-sm"
-          onClick={() => onDownload(booklet)}
-          disabled={downloading || count === 0}
-        >
-          {icons.download}
-          {downloading ? 'Building…' : 'Download PDF'}
-        </button>
-
-        {variant === 'mine' && (
-          <>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => onEdit?.(booklet)}
-              title="Edit booklet"
-            >
-              {icons.edit}
+          {mine && onEdit && (
+            <button type="button" className="booklet-entry__act" onClick={() => onEdit(booklet)}>
               Edit
             </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm booklet-delete-btn"
-              onClick={() => onDelete?.(booklet)}
-              title="Delete booklet"
-            >
-              {icons.trash}
-              Delete
-            </button>
-          </>
-        )}
+          )}
+        </footer>
       </div>
-    </motion.article>
+    </article>
   );
 }

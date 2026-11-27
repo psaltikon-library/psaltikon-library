@@ -1,16 +1,31 @@
-import { useEffect, useMemo, useState } from 'react';
+import { CSSProperties, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Booklet, Chant } from '../types';
 import { createBooklet, updateBooklet } from '../utils/booklets';
+import { toneColor, toneNumber } from '../utils/tones';
 
 interface BookletEditorModalProps {
   open: boolean;
   mode: 'create' | 'edit';
   booklet?: Booklet | null;
   chants: Chant[];
+  /** Chants to start a new booklet with, e.g. the ones gathered while browsing. */
+  initialChantIds?: string[];
   onClose: () => void;
   onSaved: (bookletId: string) => void;
+  /** Offered in edit mode only. */
+  onDelete?: (booklet: Booklet) => void;
 }
+
+const swatch = (tone?: string | null) =>
+  ({ '--t': toneColor(tone) || '#C9C3B8' }) as CSSProperties;
+
+const describe = (chant: Chant) => {
+  const tone = toneNumber(chant.tone);
+  return [tone ? `Tone ${tone}` : chant.tone, chant.feast && chant.feast !== 'Menaion' ? chant.feast : '']
+    .filter(Boolean)
+    .join(' · ');
+};
 
 const iconProps = {
   width: 18,
@@ -24,11 +39,6 @@ const iconProps = {
   'aria-hidden': true,
 };
 
-const PlusIcon = () => (
-  <svg {...iconProps}>
-    <path d="M12 5v14M5 12h14" />
-  </svg>
-);
 const XIcon = () => (
   <svg {...iconProps}>
     <path d="M18 6 6 18M6 6l12 12" />
@@ -50,8 +60,10 @@ export default function BookletEditorModal({
   mode,
   booklet,
   chants,
+  initialChantIds,
   onClose,
   onSaved,
+  onDelete,
 }: BookletEditorModalProps) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -82,11 +94,13 @@ export default function BookletEditorModal({
       setTitle('');
       setDescription('');
       setIsPublic(false);
-      setSelectedIds([]);
+      setSelectedIds(initialChantIds ?? []);
     }
     setSearch('');
     setError('');
     setIsSaving(false);
+    // initialChantIds is read once when the editor opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, mode, booklet]);
 
   useEffect(() => {
@@ -152,177 +166,183 @@ export default function BookletEditorModal({
     }
   };
 
+  const editing = mode === 'edit' && booklet;
+
   return (
     <AnimatePresence>
       {open && (
         <motion.div
-          className="booklet-modal-overlay"
+          className="booklet-editor"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          role="dialog"
-          aria-modal="true"
-          aria-label={mode === 'edit' ? 'Edit booklet' : 'Create booklet'}
+          transition={{ duration: 0.18 }}
         >
-          <button className="booklet-modal-backdrop" onClick={onClose} aria-label="Close" />
+          <button type="button" className="booklet-editor__scrim" onClick={onClose} aria-label="Close" tabIndex={-1} />
 
-          <motion.div
-            className="booklet-modal"
-            initial={{ y: 20, opacity: 0, scale: 0.98 }}
-            animate={{ y: 0, opacity: 1, scale: 1 }}
-            exit={{ y: 14, opacity: 0, scale: 0.98 }}
-            transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+          <div
+            className="booklet-editor__dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="booklet-editor-title"
           >
-            <div className="booklet-modal-header">
-              <div>
-                <p className="booklet-modal-eyebrow">{mode === 'edit' ? 'Edit booklet' : 'New booklet'}</p>
-                <h2 className="booklet-modal-title">Compile a booklet</h2>
-              </div>
-              <button className="booklet-modal-close" onClick={onClose} aria-label="Close">
+            <div className="booklet-editor__head">
+              <h2 id="booklet-editor-title">{editing ? 'Edit booklet' : 'New booklet'}</h2>
+              <button type="button" className="booklet-editor__icon" onClick={onClose} aria-label="Close">
                 <XIcon />
               </button>
             </div>
 
-            <div className="booklet-modal-body">
-              <div className="booklet-form">
-                <label className="booklet-field">
-                  <span className="booklet-label">Title</span>
+            <div className="booklet-editor__body">
+              <div className="booklet-editor__pane">
+                <label className="booklet-editor__field">
+                  <span>Title</span>
                   <input
-                    className="booklet-input"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="e.g. Nativity Vigil"
                     maxLength={120}
+                    autoFocus={!editing}
                   />
                 </label>
 
-                <label className="booklet-field">
-                  <span className="booklet-label">Description (optional)</span>
+                <label className="booklet-editor__field">
+                  <span>Description</span>
                   <textarea
-                    className="booklet-input booklet-textarea"
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    placeholder="A short note about this collection"
+                    placeholder="A short note about this booklet (optional)"
                     rows={2}
                     maxLength={280}
                   />
                 </label>
 
-                <div className="booklet-visibility">
-                  <div>
-                    <span className="booklet-label">{isPublic ? 'Public' : 'Private'}</span>
-                    <p className="booklet-visibility-hint">
-                      {isPublic
-                        ? 'Anyone can find and download this booklet.'
-                        : 'Only you can see this booklet.'}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className={`toggle-switch ${isPublic ? 'active' : ''}`}
-                    role="switch"
-                    aria-checked={isPublic}
-                    aria-label="Public booklet"
-                    onClick={() => setIsPublic((v) => !v)}
-                  />
+                <div className="booklet-editor__visibility" role="radiogroup" aria-label="Who can see it">
+                  <label>
+                    <input type="radio" name="booklet-visibility" checked={!isPublic} onChange={() => setIsPublic(false)} />
+                    <span>
+                      <b>Private</b>
+                      Only you can see it.
+                    </span>
+                  </label>
+                  <label>
+                    <input type="radio" name="booklet-visibility" checked={isPublic} onChange={() => setIsPublic(true)} />
+                    <span>
+                      <b>Shared</b>
+                      Other chanters can find and download it.
+                    </span>
+                  </label>
                 </div>
+
+                <p className="booklet-editor__listhead">
+                  <span>In this booklet, in order</span>
+                  <span>
+                    {selectedChants.length} {selectedChants.length === 1 ? 'chant' : 'chants'}
+                  </span>
+                </p>
+                {selectedChants.length === 0 ? (
+                  <p className="booklet-editor__empty">No chants yet. Add some from the list.</p>
+                ) : (
+                  <ol className="booklet-editor__order">
+                    {selectedChants.map((chant, index) => (
+                      <li key={chant.id} style={swatch(chant.tone)}>
+                        <span className="booklet-editor__n">{index + 1}</span>
+                        <i aria-hidden="true" />
+                        <span className="booklet-editor__t" title={chant.title}>
+                          {chant.title}
+                        </span>
+                        <span className="booklet-editor__ctl">
+                          <button
+                            type="button"
+                            className="booklet-editor__icon"
+                            onClick={() => move(index, -1)}
+                            disabled={index === 0}
+                            aria-label={`Move ${chant.title} up`}
+                          >
+                            <UpIcon />
+                          </button>
+                          <button
+                            type="button"
+                            className="booklet-editor__icon"
+                            onClick={() => move(index, 1)}
+                            disabled={index === selectedChants.length - 1}
+                            aria-label={`Move ${chant.title} down`}
+                          >
+                            <DownIcon />
+                          </button>
+                          <button
+                            type="button"
+                            className="booklet-editor__icon"
+                            onClick={() => removeChant(chant.id)}
+                            aria-label={`Remove ${chant.title}`}
+                          >
+                            <XIcon />
+                          </button>
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
               </div>
 
-              <div className="booklet-picker">
-                <div className="booklet-selected">
-                  <p className="booklet-label">
-                    In this booklet <span className="booklet-count-chip">{selectedChants.length}</span>
-                  </p>
-                  {selectedChants.length === 0 ? (
-                    <p className="booklet-empty-hint">No chants yet — add some from the list.</p>
-                  ) : (
-                    <ol className="booklet-selected-list">
-                      {selectedChants.map((chant, index) => (
-                        <li key={chant.id} className="booklet-selected-item">
-                          <span className="booklet-selected-index">{index + 1}</span>
-                          <span className="booklet-selected-info">
-                            <span className="booklet-selected-title">{chant.title}</span>
-                            <span className="booklet-selected-meta">
-                              {[chant.tone, chant.language].filter(Boolean).join(' · ')}
-                            </span>
+              <div className="booklet-editor__pane booklet-editor__pane--add">
+                <p className="booklet-editor__listhead">
+                  <span>Add chants</span>
+                </p>
+                <input
+                  className="booklet-editor__search"
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search by title, tone or feast"
+                  aria-label="Search chants to add"
+                />
+                {availableChants.length === 0 ? (
+                  <p className="booklet-editor__empty">No matching chants.</p>
+                ) : (
+                  <ul className="booklet-editor__available">
+                    {availableChants.map((chant) => (
+                      <li key={chant.id}>
+                        <button type="button" style={swatch(chant.tone)} onClick={() => addChant(chant.id)}>
+                          <i aria-hidden="true" />
+                          <span>
+                            <span className="booklet-editor__t">{chant.title}</span>
+                            <span className="booklet-editor__m">{describe(chant)}</span>
                           </span>
-                          <span className="booklet-selected-actions">
-                            <button
-                              type="button"
-                              onClick={() => move(index, -1)}
-                              disabled={index === 0}
-                              aria-label="Move up"
-                            >
-                              <UpIcon />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => move(index, 1)}
-                              disabled={index === selectedChants.length - 1}
-                              aria-label="Move down"
-                            >
-                              <DownIcon />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => removeChant(chant.id)}
-                              aria-label="Remove"
-                            >
-                              <XIcon />
-                            </button>
-                          </span>
-                        </li>
-                      ))}
-                    </ol>
-                  )}
-                </div>
-
-                <div className="booklet-available">
-                  <input
-                    className="booklet-input booklet-search"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search chants to add…"
-                  />
-                  <div className="booklet-available-list">
-                    {availableChants.length === 0 ? (
-                      <p className="booklet-empty-hint">No matching chants.</p>
-                    ) : (
-                      availableChants.map((chant) => (
-                        <button
-                          key={chant.id}
-                          type="button"
-                          className="booklet-available-item"
-                          onClick={() => addChant(chant.id)}
-                        >
-                          <span className="booklet-available-info">
-                            <span className="booklet-available-title">{chant.title}</span>
-                            <span className="booklet-available-meta">
-                              {[chant.tone, chant.feast, chant.language].filter(Boolean).join(' · ')}
-                            </span>
-                          </span>
-                          <span className="booklet-available-add" aria-hidden="true">
-                            <PlusIcon />
-                          </span>
+                          <span className="booklet-editor__add">Add</span>
                         </button>
-                      ))
-                    )}
-                  </div>
-                </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </div>
 
-            {error && <div className="booklet-modal-error">{error}</div>}
+            {error && (
+              <p className="booklet-editor__error" role="alert">
+                {error}
+              </p>
+            )}
 
-            <div className="booklet-modal-footer">
-              <button type="button" className="btn btn-secondary" onClick={onClose} disabled={isSaving}>
+            <div className="booklet-editor__foot">
+              {editing && onDelete && (
+                <button
+                  type="button"
+                  className="booklet-editor__delete"
+                  onClick={() => onDelete(booklet)}
+                  disabled={isSaving}
+                >
+                  Delete booklet
+                </button>
+              )}
+              <button type="button" className="booklet-editor__cancel" onClick={onClose} disabled={isSaving}>
                 Cancel
               </button>
-              <button type="button" className="btn btn-primary" onClick={handleSave} disabled={isSaving}>
-                {isSaving ? 'Saving…' : mode === 'edit' ? 'Save changes' : 'Create booklet'}
+              <button type="button" className="booklet-editor__save" onClick={handleSave} disabled={isSaving}>
+                {isSaving ? 'Saving…' : editing ? 'Save changes' : 'Create booklet'}
               </button>
             </div>
-          </motion.div>
+          </div>
         </motion.div>
       )}
     </AnimatePresence>

@@ -36,11 +36,22 @@ export async function resolveAuthorName(): Promise<string> {
   return meta.username || meta.first_name || (user.email ? user.email.split('@')[0] : 'Anonymous');
 }
 
-function mapChantCount(row: any): Booklet {
-  const nested = row.booklet_chants;
-  const chantCount = Array.isArray(nested) ? Number(nested[0]?.count ?? 0) : 0;
+/** Each booklet comes with its chants' tones, in order, for the coloured edge. */
+const LIST_COLUMNS = '*, booklet_chants(position, chants(tone))';
+
+function mapBooklet(row: any): Booklet {
+  const nested: Array<{ position: number; chants: { tone: string | null } | null }> = Array.isArray(
+    row.booklet_chants
+  )
+    ? row.booklet_chants
+    : [];
+  const ordered = [...nested].sort((a, b) => Number(a.position) - Number(b.position));
   const { booklet_chants, ...rest } = row;
-  return { ...(rest as Booklet), chantCount };
+  return {
+    ...(rest as Booklet),
+    chantCount: ordered.length,
+    tones: ordered.map((item) => item.chants?.tone ?? null),
+  };
 }
 
 // ── Dev fallback (shown in preview when the booklets tables don't exist yet) ──
@@ -60,6 +71,7 @@ function devPopularBooklets(): Booklet[] {
       updated_at: DEV_TS,
       chantCount: DEV_CHANTS.length,
       chants: DEV_CHANTS,
+      tones: DEV_CHANTS.map((chant) => chant.tone),
     },
     {
       id: 'dev-booklet-pascha',
@@ -73,6 +85,7 @@ function devPopularBooklets(): Booklet[] {
       updated_at: DEV_TS,
       chantCount: DEV_CHANTS.length,
       chants: DEV_CHANTS,
+      tones: DEV_CHANTS.map((chant) => chant.tone),
     },
     {
       id: 'dev-booklet-sunday',
@@ -86,6 +99,7 @@ function devPopularBooklets(): Booklet[] {
       updated_at: DEV_TS,
       chantCount: DEV_CHANTS.length,
       chants: DEV_CHANTS,
+      tones: DEV_CHANTS.map((chant) => chant.tone),
     },
   ];
 }
@@ -96,12 +110,12 @@ export async function listMyBooklets(): Promise<Booklet[]> {
 
   const { data, error } = await supabase
     .from('booklets')
-    .select('*, booklet_chants(count)')
+    .select(LIST_COLUMNS)
     .eq('user_id', user.id)
     .order('updated_at', { ascending: false });
 
   if (error || !data) return [];
-  return (data as any[]).map(mapChantCount);
+  return (data as any[]).map(mapBooklet);
 }
 
 export async function listPopularBooklets(limit = 8): Promise<Booklet[]> {
@@ -109,7 +123,7 @@ export async function listPopularBooklets(limit = 8): Promise<Booklet[]> {
 
   let query = supabase
     .from('booklets')
-    .select('*, booklet_chants(count)')
+    .select(LIST_COLUMNS)
     .eq('is_public', true)
     .order('download_count', { ascending: false })
     .order('created_at', { ascending: false })
@@ -125,7 +139,7 @@ export async function listPopularBooklets(limit = 8): Promise<Booklet[]> {
   if (!data || data.length === 0) {
     return import.meta.env.DEV ? devPopularBooklets().slice(0, limit) : [];
   }
-  return (data as any[]).map(mapChantCount);
+  return (data as any[]).map(mapBooklet);
 }
 
 /** Load a booklet together with its chants, ordered by position. */
@@ -152,7 +166,12 @@ export async function getBookletWithChants(id: string): Promise<Booklet | null> 
     .map((row: any) => row.chants)
     .filter((c: any): c is Chant => c !== null);
 
-  return { ...(booklet as Booklet), chants, chantCount: chants.length };
+  return {
+    ...(booklet as Booklet),
+    chants,
+    chantCount: chants.length,
+    tones: chants.map((chant: Chant) => chant.tone ?? null),
+  };
 }
 
 async function replaceBookletChants(bookletId: string, chantIds: string[]) {

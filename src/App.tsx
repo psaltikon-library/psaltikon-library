@@ -288,7 +288,11 @@ function App() {
         );
       case 'booklets':
         return (
-          <BookletsPage />
+          <BookletsPage
+            gathered={bookletChants}
+            onClearGathered={() => setBookletChants([])}
+            onNavigate={navigateTo}
+          />
         );
       // 'compositions' is kept as an alias so links shared before the rename
       // still land on the directory.
@@ -374,7 +378,8 @@ function App() {
       {/* Floating booklet-builder bubble, pinned near the top of the page and
           shared across pages. Minimizing tucks it into the navbar icon. */}
       <AnimatePresence>
-        {bookletChants.length > 0 && !bookletMinimized && (
+        {/* The Booklets page shows the gathered chants itself. */}
+        {bookletChants.length > 0 && !bookletMinimized && currentPage !== 'booklets' && (
           <motion.div
             key="booklet-bubble"
             className="booklet-bubble booklet-bubble--card"
