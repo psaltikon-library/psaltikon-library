@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import OrthodoxCross from "./OrthodoxCross";
+import LogoMark from "./LogoMark";
 import { AnimatePresence, motion } from "framer-motion";
 import { supabase } from "../lib/supabase";
 import {
@@ -520,7 +520,7 @@ export default function UploadChantModal({
           >
             <div className="auth-modal-header">
               <div className="auth-modal-brand">
-                <div className="auth-modal-icon"><OrthodoxCross size={30} /></div>
+                <div className="auth-modal-icon"><LogoMark size={38} /></div>
                 <div>
                   <div className="auth-modal-app">Psaltikon Admin</div>
                   <div className="auth-modal-title">{isEditing ? "Edit Chant" : "Upload a Chant"}</div>

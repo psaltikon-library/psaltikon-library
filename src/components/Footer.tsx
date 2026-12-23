@@ -1,5 +1,5 @@
 import { Page } from '../types';
-import OrthodoxCross from './OrthodoxCross';
+import LogoMark from './LogoMark';
 
 interface FooterProps {
   onNavigate: (page: Page) => void;
@@ -34,7 +34,7 @@ const Footer = ({ onNavigate }: FooterProps) => {
         <div className="site-footer__cols">
           <div className="site-footer__brand">
             <div className="site-footer__name">
-              <OrthodoxCross size={20} />
+              <LogoMark size={34} />
               <span>Psaltikon Library</span>
             </div>
             <p>

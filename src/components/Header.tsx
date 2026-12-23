@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Page } from "../types";
 import AuthModal from "./AuthModal";
-import OrthodoxCross from "./OrthodoxCross";
+import LogoMark from "./LogoMark";
 
 interface HeaderProps {
   currentPage: Page;
@@ -163,7 +163,7 @@ const Header = ({
         }`}>
         <div className="site-header__inner">
           <button type="button" className="site-brand" onClick={() => handleNavClick("home")} aria-label="Psaltikon Library, home">
-            <OrthodoxCross size={22} />
+            <LogoMark size={34} />
             <span className="site-brand__name">Psaltikon Library</span>
           </button>
 

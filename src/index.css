@@ -1669,7 +1669,7 @@ a:hover {
   align-items: center;
   justify-content: center;
   background: linear-gradient(135deg, var(--burgundy), var(--burgundy-dark));
-  color: var(--gold-light);
+  color: var(--bg-primary);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
   flex-shrink: 0;
