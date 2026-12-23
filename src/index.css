@@ -4981,9 +4981,10 @@ button.home-tone__body:focus-visible::before {
 .chant-entry__title {
   grid-row: 2;
   margin: 0;
-  padding: 11px 16px 0 14px;
+  padding: 10px 16px 0 14px;
   overflow: hidden;
-  font: 500 1.5rem/1.1 'Cormorant Garamond', serif;
+  /* Under 1.22 the two-line clamp cuts the tails off g, p and y. */
+  font: 500 1.5rem/1.22 'Cormorant Garamond', serif;
   color: var(--text-primary);
   text-wrap: pretty;
 }
@@ -5745,8 +5746,9 @@ button.home-tone__body:focus-visible::before {
 
 .booklet-entry__title {
   margin: 0;
-  padding: 18px 18px 0;
-  font: 500 1.5rem/1.15 var(--font-accent);
+  padding: 17px 18px 0;
+  /* Under 1.22 the two-line clamp cuts the tails off g, p and y. */
+  font: 500 1.5rem/1.22 var(--font-accent);
   letter-spacing: normal;
   display: -webkit-box;
   -webkit-box-orient: vertical;
