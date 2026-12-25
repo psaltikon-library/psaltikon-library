@@ -240,10 +240,29 @@ const toneLevel: BookLevel = {
   compare: alphaNumeric,
 };
 
+/** Services in the order they are celebrated; any other follows alphabetically. */
+const SERVICE_ORDER = [
+  'Paramon',
+  'Vespers',
+  'Compline',
+  'Orthros',
+  'Divine Liturgy',
+  'Presanctified Liturgy',
+];
+
+const serviceRank = (service: string) => {
+  const index = SERVICE_ORDER.indexOf(service);
+  return index === -1 ? SERVICE_ORDER.length : index;
+};
+
 const serviceLevel: BookLevel = {
   label: 'Service',
-  valueOf: (chant) => text(chant.service) || UNSORTED,
-  compare: alphaNumeric,
+  valueOf: (chant) => {
+    const service = text(chant.service);
+    // Two names for one service: they share a folder.
+    return service === 'Matins' ? 'Orthros' : service || UNSORTED;
+  },
+  compare: (a, b) => serviceRank(a) - serviceRank(b) || alphaNumeric(a, b),
 };
 
 const hymnLevel: BookLevel = {
@@ -334,14 +353,14 @@ const BOOK_LEVELS: Record<string, BookLevel[]> = {
 };
 
 /**
- * The levels that apply at a given position. Depth is usually fixed per book,
- * but the Menaion is shallower down a Great Feast branch: the feast replaces
- * the day, and its folder is already the leaf.
+ * The levels that apply at a given position. They are usually fixed per book,
+ * but down a Great Feast branch of the Menaion the feast replaces the day, and
+ * its hymns are split by service.
  */
 export function levelsForPath(book: string, path: string[] = []): BookLevel[] {
   const levels = BOOK_LEVELS[book] || [];
   if (book === 'Menaion' && path[1] && isGreatFeastName(path[1])) {
-    return [menaionMonthLevel, menaionMonthChildLevel];
+    return [menaionMonthLevel, menaionMonthChildLevel, serviceLevel];
   }
   return levels;
 }
